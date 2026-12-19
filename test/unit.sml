@@ -173,3 +173,10 @@ val () = assert (Policy.settings (policy "(own \"x\" \"b\")") <>
                  Policy.settings (policy "(own \"x\" \"a\")"))
 val () = List.app (fn s => invalid (fn () => policy s))
   ["(metric depth warning)(metric depth error)","(metric unknown info)","(metric depth off)"]
+
+val () = assert (String.isSubstring "color=red" (Export.graph "dot" summary))
+val () = assert (String.isSubstring "flowchart LR" (Export.graph "mermaid" summary))
+val () = assert (String.isSubstring "source-import x1 forbidden" (Export.graph "text" summary))
+val () = assert (Export.graph "json" summary =
+  Export.graph "json" (Analysis.build p (rev (observe p (both ^ sample ^ wrong)))))
+val () = assert (Result.encode (Result.Text "a\"\\b") = "\"a\\\"\\\\b\"")

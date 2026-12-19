@@ -229,3 +229,9 @@ val () = assert (map #2 (Profile.filter conditional (Scan.lines ("test","if\na\n
 val env = {owners=own,files=tree,cfg=resolution "(external \".\" \"c:input.txt\" \"system\")"}
 val () = case #dest (Reference.resolve env pos "c" "header" "input.txt" ["input.txt"]) of
   Reference.Local _ => () | _ => raise Fail "external shadowed local"
+
+val snap = Collect.snapshot {owners=Owners.merge (outputs,owners "(own \"app\" \"a\")"),files=inputs,cfg=[]} ["rust"] "git-index" NONE []
+val replay = Snapshot.read p (parse (Snapshot.render snap))
+val () = assert (#coverage replay = #coverage snap andalso #evidence snap = #evidence replay)
+val () = assert (Snapshot.render replay = Snapshot.render snap)
+val () = invalid (fn () => Snapshot.read p (parse "(observations (format 2))"))

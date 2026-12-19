@@ -180,3 +180,15 @@ val () = assert (String.isSubstring "source-import x1 forbidden" (Export.graph "
 val () = assert (Export.graph "json" summary =
   Export.graph "json" (Analysis.build p (rev (observe p (both ^ sample ^ wrong)))))
 val () = assert (Result.encode (Result.Text "a\"\\b") = "\"a\\\"\\\\b\"")
+
+fun analyzed rules s =
+  let val pol = policy rules in Analysis.build pol (observe pol s) end
+val oldGraph = analyzed "" sample
+val moved = analyzed "" "(edge \"a\" \"b\" cargo \"src/x\" 42 3)"
+val () = assert (null (Diff.structural false oldGraph moved))
+val () = assert (length (Diff.structural true oldGraph moved) = 4)
+val () = assert (null (Diff.structural true summary summary))
+val () = assert (List.exists (fn c => #category c = "forbidden" andalso #cause c = "policy")
+                      (Diff.structural false oldGraph (analyzed ab sample)))
+val () = assert (List.exists (fn c => #category c = "relationship")
+                      (Diff.structural false oldGraph (analyzed "" wrong)))

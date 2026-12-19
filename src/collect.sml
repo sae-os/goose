@@ -20,6 +20,7 @@ structure Collect = struct
         fun selected lang f = if Language.member langs lang then
           Scan.flat (f env) (List.filter (Language.matches lang o #1) inputs) else []
         val refs = basic env inputs @ selected "make" MakeScan.scan @ selected "c" (fn e => fn input as (file,_) => Headers.collect e (getOpt (Paths.find (contexts,file),[Headers.default])) input)
+          @ selected "shell" ShellScan.scan
           @ selected "asm" (Native.scan "asm") @ selected "linker" (Native.scan "linker")
           @ selected "nix" NixScan.scan
         val keys = Scan.sorted (map Headers.identity (List.concat (Paths.listItems contexts)))

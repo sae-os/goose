@@ -264,3 +264,8 @@ val () = invalid (fn () => nixRefs "import ./missing")
 val () = assert (length (Native.scan "asm" makeEnv ("x.S",".incbin \"input.txt\", 4"))=1)
 val () = assert (length (Native.scan "linker" makeEnv ("x.ld","GROUP(input.txt input.txt)"))=2)
 val () = invalid (fn () => Native.scan "linker" makeEnv ("build.rs","println!(\"cargo:rerun-if-changed={}\")"))
+
+fun shellRefs s = ShellScan.scan makeEnv ("x.sh",s)
+val () = assert (length (shellRefs "src=.\nsource \"$src/input.txt\"\ncat input.txt")=2)
+val () = assert (length (shellRefs ". \"$(dirname \"$0\")/input.txt\"")=1)
+val () = invalid (fn () => shellRefs "source $unknown/path")

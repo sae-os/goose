@@ -89,3 +89,7 @@ err='error[E121]: symlink in inventory
   --> lib/link:1:1
 '
 expect collect "$@"
+
+want=0 err='' out='Checked 1 observations.
+'
+expect check --root examples/source --owners examples/owners.sexp --policy examples/live.sexp

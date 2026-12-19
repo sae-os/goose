@@ -1,9 +1,20 @@
 # GOOSE
 
 Graph-Oriented Ownership and Structure Evaluator checks observed dependencies
-against a project's architecture policy. It runs offline and reads two explicit
-files. It does not scan a checkout. A passing check covers only the observations
-you supply.
+against a project's architecture policy. It can collect local Cargo and Rust references or
+check saved observations offline. A passing check covers the supported
+references in the selected snapshot. It cannot establish the complete build graph.
+
+```sh
+nix run . -- collect --root examples/source --owners examples/owners.sexp
+nix run . -- check --root examples/source --owners examples/owners.sexp --policy examples/live.sexp
+```
+
+**Git checkouts use staged bytes.** Stage the edits you want analyzed.
+Outside Git, GOOSE reads files directly. See [collection](docs/collection.md)
+for ownership, coverage and generated files.
+
+To validate or replay saved observations:
 
 ```sh
 nix run . -- validate --policy examples/policy.sexp --observations examples/observations.sexp
@@ -23,7 +34,7 @@ make run ARGS="check --policy examples/policy.sexp --observations examples/obser
 make check
 ```
 
-The shell supplies MLton, GNU Make, diffutils and REUSE. `make build`
+The shell supplies MLton, GNU Make, diffutils, Git, GNU time and REUSE. `make build`
 produces `build/goose`. `make test` runs unit and CLI tests. `make lint`
 checks licensing. `make check` runs both. `make clean` removes build outputs.
 For machine consumers, invoke `build/goose` directly to preserve exit codes.

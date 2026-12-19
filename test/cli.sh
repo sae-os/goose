@@ -64,3 +64,28 @@ error[E201]: forbidden dependency host-tests -> kernel (source-import)
   --> tools/host-tests/src/lib.rs:26:1
 '
 expect check --policy examples/policy.sexp --observations examples/forbidden.sexp
+
+tree=$(mktemp -d)
+trap 'rm -rf "$tree"' EXIT
+printf '(policy (format 1) (component "a") (component "b") (own "app" "a"))' > "$p"
+printf '(owners (format 1) (own "lib" "b"))' > build/owners
+mkdir "$tree/app" "$tree/lib"
+echo '#[path="../lib/api.rs"] mod api;' > "$tree/app/main.rs"
+touch "$tree/lib/api.rs"
+set -- --root "$tree" --owners build/owners --policy "$p"
+./build/goose collect "$@" > "$o"
+want=1 out='' err='error[E201]: forbidden dependency a -> b (source-import)
+  --> app/main.rs:1:1
+'
+expect check "$@"
+expect check --policy "$p" --observations "$o"
+rm "$tree/lib/api.rs"
+want=2 err='error[E140]: missing dependency lib/api.rs
+  --> app/main.rs:1:1
+'
+expect collect "$@"
+ln -s "$tree/app" "$tree/lib/link"
+err='error[E121]: symlink in inventory
+  --> lib/link:1:1
+'
+expect collect "$@"

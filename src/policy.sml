@@ -2,6 +2,8 @@ signature POLICY = sig
   datatype severity = Error | Warning | Off
   type t
   val decode : Sexp.tree -> t
+  val known : t -> Core.id -> bool
+  val owners : t -> Owners.t
   val observations : t -> Sexp.tree -> Core.observation list
   val severity : t -> severity
   val permits : t -> Core.edge -> bool
@@ -11,7 +13,9 @@ structure Policy :> POLICY = struct
   open Core Sexp
   datatype severity = Error | Warning | Off
   structure Names = RedBlackSetFn (struct type ord_key = string val compare = String.compare end)
-  type t = {components:Names.set, rules:Names.set, cycles:severity}
+  type t = {components:Names.set, rules:Names.set, cycles:severity, owners:Owners.t}
+  fun known ({components,...}:t) c = Names.member (components,name c)
+  fun owners ({owners,...}:t) = owners
   fun severity ({cycles,...}:t) = cycles
   fun key (a,b,k) = String.concatWith "/" (map name [a,b,k])
   fun permits ({rules,...}:t) e = Names.member (rules,key e)
@@ -36,11 +40,13 @@ structure Policy :> POLICY = struct
 
   fun decode (root as (loc,_)) =
     let
-      val forms = body "policy" root
+      val (tree,mappings) = Owners.split root
+      val forms = body "policy" tree
       fun declare ((p,Form [(_,Atom "component"),x]),set) =
             unique set p (name (component x))
         | declare (_,set) = set
       val names = List.foldl declare Names.empty forms
+      val () = Owners.validate (fn c => Names.member (names,name c)) mappings
       fun rule ((p,Form [(_,Atom "allow"),a,b,k]),(set,mode)) =
             (unique set p (key (edge names (a,b,k))),mode)
         | rule ((_,Form [(_,Atom "component"),_]),acc) = acc
@@ -51,7 +57,7 @@ structure Policy :> POLICY = struct
         | rule ((p,_),_) = bad p "unknown or malformed policy declaration"
       val (rules,mode) = List.foldl rule (Names.empty,NONE) forms
     in if Names.isEmpty names then bad loc "expected at least one component"
-       else {components=names,rules=rules,cycles=Option.getOpt (mode,Error)}
+       else {owners=mappings,components=names,rules=rules,cycles=Option.getOpt (mode,Error)}
     end
 
   fun positive (p,Atom s) =

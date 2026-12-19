@@ -4,6 +4,7 @@ utf8.sml
 sexp.sml
 $(SML_LIB)/smlnj-lib/Util/smlnj-lib.mlb
 graph.sml
+owners.sml
 policy.sml
 engine.sml
 report.sml

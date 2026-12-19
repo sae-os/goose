@@ -70,3 +70,13 @@ val () = List.app (fn s => invalid (fn () => parse s))
   ["\"\192\128\"", "\"\237\160\128\"", "\"\244\144\128\128\"", "\"\195\""]
 val () = assert (Report.human (false,{code="W",message="warning",at=NONE}) =
                  "warning[W]: warning\n")
+
+fun owners s = Owners.decode (parse ("(owners (format 1) " ^ s ^ ")"))
+val own = Owners.merge (Policy.owners (policy "(own \".\" \"a\")"),
+                        owners "(own \"src\" \"b\")(own \"src/.\" \"b\")")
+val () = assert (Core.name (Owners.owner own pos "src/a") = "b")
+val () = assert (Core.name (Owners.owner own pos "src2/a") = "a")
+val () = invalid (fn () => Owners.merge (own,owners "(own \"src\" \"a\")"))
+val () = invalid (fn () => policy "(own \"src\" \"c\")")
+val () = invalid (fn () => Relative.resolve pos "a" "../../x")
+val () = assert (Relative.resolve pos "a/b" "../x" = "a/x")

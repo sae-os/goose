@@ -107,3 +107,12 @@ val () = assert (map #2 (Cargo.scan cargoFiles) =
   ["foo/Cargo.toml","bar/Cargo.toml","demo/Cargo.toml"])
 val () = invalid (fn () => Cargo.scan [("Cargo.toml","[dependencies]\nx.workspace=true")])
 val () = invalid (fn () => Cargo.scan [("Cargo.toml","[dependencies]\nx={path=42}")])
+
+fun rust s = Rust.scan ("src/main.rs",s)
+val refs = rust ("/* /*nested*/ include!(x) */ // #[path = \"fake\"]\n" ^
+  "r##\"include!(fake)\"## #[path =\n r#\"a.rs\"#] mod a;\n" ^
+  "include_str!(\"x\"); include!(\"foo.rs\"); include_bytes!(\"data\");")
+val () = assert (map #2 refs = ["source-import","data-import","source-import","data-import"])
+val () = assert (#line (#1 (hd refs)) = 2)
+val () = List.app (fn s => invalid (fn () => rust s))
+  ["include!(input)", "mod m { #[path=\"x\"] mod n; }", "/*", "include_bytes!(env!(\"X\"))"]

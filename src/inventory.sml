@@ -1,6 +1,7 @@
 signature INVENTORY = sig
   type t
   val empty : t
+  val mount : string -> t -> t -> t
   val add : t -> string -> string option -> t
   val has : t -> string -> bool
   val sources : t -> (string * string) list
@@ -27,6 +28,8 @@ structure Inventory :> INVENTORY = struct
           | NONE => Core.reject "E120" p "missing source")
        else Paths.insert (t,file,NONE)
     end
+  fun mount prefix child parent = Paths.foldli (fn (path,bytes,acc) =>
+    add acc (Relative.join prefix path) bytes) parent child
   fun sources t = List.mapPartial (fn (f,SOME s) => SOME (f,s) | _ => NONE) (Paths.listItemsi t)
   fun directory root path =
     let fun descend (part,parent) =

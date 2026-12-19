@@ -91,3 +91,10 @@ val () = case OS.Process.getEnv "GOOSE_FIXTURE" of
     NONE => ()
   | SOME root => assert (Inventory.sources (Git.snapshot root) =
       [("one.rs","committed\n"),("two.rs","staged\n")])
+
+val () = Option.app (fn r =>
+  assert (Inventory.has (Workspace.inventory r (owners "(repository \"sub\")")) "sub/lib.rs"))
+  (OS.Process.getEnv "GOOSE_NESTED")
+val () = Option.app (fn r => invalid (fn () => Workspace.inventory r Owners.empty))
+  (OS.Process.getEnv "GOOSE_INTENT")
+val () = invalid (fn () => Inventory.mount "." tree tree)

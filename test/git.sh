@@ -14,3 +14,9 @@ git -C "$repo" add two.rs
 echo edited > "$repo/two.rs"
 echo untracked > "$repo/three.rs"
 GOOSE_FIXTURE="$repo" ./build/unit
+git init -q "$repo/sub"
+echo nested > "$repo/sub/lib.rs"
+git -C "$repo/sub" add lib.rs
+GOOSE_NESTED="$repo" ./build/unit
+git -C "$repo" add -N three.rs
+GOOSE_INTENT="$repo" ./build/unit

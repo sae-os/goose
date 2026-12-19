@@ -10,3 +10,4 @@ engine.sml
 report.sml
 inventory.sml
 git.sml
+workspace.sml

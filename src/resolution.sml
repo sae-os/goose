@@ -31,7 +31,7 @@ structure Resolution = struct
   fun lookup (cfg:t) tag file k =
     let fun choose ({tag=t,scope,key,value},best) =
           if t=tag andalso key=k andalso within scope file andalso
-             size scope >= #1 best then (size scope,SOME value) else best
+             (if scope="." then 0 else size scope) >= #1 best then ((if scope="." then 0 else size scope),SOME value) else best
     in #2 (List.foldl choose (0,NONE) cfg) end
   fun roots (cfg:t) file lang =
     List.mapPartial (fn {tag,scope,key,value} =>

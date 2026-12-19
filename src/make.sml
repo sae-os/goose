@@ -59,7 +59,7 @@ structure MakeScan = struct
               fun emit k s = plain env (at p raw s) "make" k root s
               fun files s = words (expand p 0 [] s)
               fun prereq s = String.isSubstring "/" s orelse String.isSubstring "." s
-              fun recipe s = map (emit "make-recipe") (List.filter localScript (fileTokens s))
+              fun recipe s = map (fn x => emit "make-recipe" (expand p 0 [] x)) (List.filter localScript (fileTokens s))
               val (lhs,rhs) = first #"=" line
               val name = trim (if ends [":","?","+"] lhs then take (size lhs-1) lhs else lhs)
           in case words line of [] => []

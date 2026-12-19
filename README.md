@@ -1,7 +1,7 @@
 # GOOSE
 
 Graph-Oriented Ownership and Structure Evaluator checks observed dependencies
-against a project's architecture policy. It can collect local Cargo and Rust references or
+against a project's architecture policy. It can scan source files and build scripts or
 check saved observations offline. A passing check covers the supported
 references in the selected snapshot. It cannot establish the complete build graph.
 

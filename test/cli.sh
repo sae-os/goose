@@ -146,3 +146,16 @@ set -- --policy examples/policy.sexp --observations examples/observations.sexp
 ./build/goose explain kernel elf "$@" --alternatives --limit 10 | grep -q 'path: kernel -> elf'
 ./build/goose diff examples/observations.sexp examples/forbidden.sexp --policy examples/policy.sexp |
     grep -q 'regression: true'
+
+./build/goose collect --root examples/source --owners examples/owners.sexp --collectors rust > build/subset
+grep -q 'format 2' build/subset
+set -- diff "$o" build/subset --policy examples/live.sexp --json
+./build/goose "$@" > build/report 2>build/warn
+grep -q '"coverageCompatible":false' build/report
+status=0
+./build/goose "$@" --fail-on-regression > build/report || status=$?
+test "$status" = 2
+grep -q E152 build/report
+./build/goose "$@" --fail-on-regression --dangerously-enforce-across-different-coverage > build/report 2>build/warn
+grep -q '"coverageOverride":true' build/report
+grep -q DANGER build/warn

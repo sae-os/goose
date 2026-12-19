@@ -1,4 +1,6 @@
 structure Main = struct
+  val unsafeCoverage = "--dangerously-enforce-across-different-coverage"
+  val liveFlags = ["--collectors","--config","--profile"]
   val override = "--dangerously-enforce-across-different-policies"
   val usage =
     "Usage: goose validate --policy FILE --observations FILE [--json]\n" ^
@@ -7,6 +9,8 @@ structure Main = struct
     "       goose diff BEFORE (AFTER|--root DIR [--owners FILE]) [--json]\n" ^
     "         (--policy FILE|--before-policy FILE --after-policy FILE)\n" ^
     "         [--exact-locations] [--fail-on-regression [" ^ override ^ "]]\n" ^
+    "       Live flags: --collectors LIST --config FILE --profile NAME\n" ^
+    "       Coverage override: " ^ unsafeCoverage ^ "\n" ^
     "INPUT: --observations FILE or --root DIR [--owners FILE]\n" ^
     "COMMAND: check | stats | inspect ID | impact ID\n" ^
     "         graph [--format text|dot|mermaid|json]\n" ^
@@ -15,9 +19,9 @@ structure Main = struct
   fun member xs x = List.exists (fn y:string => x = y) xs
   fun options cmd args =
     let val switches = ["--json"] @
-          (case cmd of "diff" => ["--exact-locations","--fail-on-regression",override]
+          (case cmd of "diff" => ["--exact-locations","--fail-on-regression",override,unsafeCoverage]
                      | "explain" => ["--alternatives","--unlimited"] | _ => [])
-        val values = ["--policy","--owners","--root","--observations"] @
+        val values = liveFlags @ ["--policy","--owners","--root","--observations"] @
           (case cmd of "diff" => ["--before-policy","--after-policy"]
                      | "graph" => ["--format"] | "explain" => ["--limit"] | _ => [])
         fun valid s = Utf8.valid s andalso s <> "" andalso not (String.isPrefix "-" s)
@@ -42,12 +46,21 @@ structure Main = struct
   fun readPolicy path = Policy.decode (load path)
   fun observations cfg opt =
     case (opt "--root",opt "--observations",opt "--owners") of
-      (NONE,SOME path,NONE) => Policy.observations (require cfg) (load path)
+      (NONE,SOME path,NONE) => if List.exists (Option.isSome o opt) liveFlags then raise Usage
+        else Snapshot.read (require cfg) (load path)
     | (SOME root,NONE,external) =>
         let val mappings = Owners.merge (getOpt (Option.map Policy.owners cfg,Owners.empty),
                                      getOpt (Option.map (Owners.decode o load) external,Owners.empty))
             val () = Option.app (fn pol => Owners.validate (Policy.known pol) mappings) cfg
-        in Collect.run mappings (Workspace.inventory root mappings) end
+            val langs = Language.choose (opt "--collectors")
+            val profile = opt "--profile"
+            val rules = Profile.select (Option.map load (opt "--config")) profile
+            val (mode,files) = Workspace.scan langs root mappings
+            val doc = Collect.snapshot {owners=mappings,files=files,cfg=rules} langs mode profile []
+            val () = Option.app (fn pol => List.app (fn {edge=(_,b,_),site,...} =>
+              if Policy.known pol b then () else Core.reject "E113" site "unknown generated owner")
+              (#edges doc)) cfg
+        in doc end
     | _ => raise Usage
 
   fun count s =
@@ -63,7 +76,8 @@ structure Main = struct
         fun has key = Option.isSome (opt key)
         val enforce = has "--fail-on-regression"
         val danger = has override
-        val () = if has "--observations" orelse (danger andalso not enforce) then raise Usage else ()
+        val force = has unsafeCoverage
+        val () = if has "--observations" orelse ((danger orelse force) andalso not enforce) then raise Usage else ()
         val (bp,ap) = case (opt "--policy",opt "--before-policy",opt "--after-policy") of
             (SOME file,NONE,NONE) =>
               if danger then raise Usage else let val p = readPolicy file in (p,p) end
@@ -74,11 +88,23 @@ structure Main = struct
                     raise Core.Invalid {code="E151",at=NONE,
                       message="regression enforcement requires equivalent policies"}
                  else if danger then TextIO.output (TextIO.stdErr,Regression.warning ^ "\n") else ()
-        fun saved p file = Analysis.build p (Policy.observations p (load file))
-        val (a,b) = case (ids,opt "--root",opt "--owners") of
-            ([x,y],NONE,NONE) => (saved bp x,saved ap y)
-          | ([x],SOME _,_) => (saved bp x,Analysis.build ap (observations (SOME ap) opt))
+        fun saved p file = Snapshot.read p (load file)
+        val (left,right) = case (ids,opt "--root",opt "--owners") of
+            ([x,y],NONE,NONE) => if List.exists has liveFlags then raise Usage
+                                else (saved bp x,saved ap y)
+          | ([x],SOME _,_) => (saved bp x,observations (SOME ap) opt)
           | _ => raise Usage
+        val compatible = Option.isSome (#coverage left) andalso #coverage left = #coverage right
+        val warn = (if force then "DANGER: coverage override enabled. " else "Warning: ") ^
+                   "Collection coverage may differ or be unknown."
+        val () = if enforce andalso not compatible andalso not force then
+                   raise Core.Invalid {code="E152",at=NONE,
+                     message="regression enforcement requires known equivalent coverage"}
+                 else if force orelse not compatible then TextIO.output (TextIO.stdErr,warn ^ "\n") else ()
+        val warnings = (if danger then [Regression.warning] else []) @
+                       (if force orelse not compatible then [warn] else [])
+        val a = Analysis.build bp (#edges left)
+        val b = Analysis.build ap (#edges right)
         val exact = has "--exact-locations"
         val changes = Regression.compare exact a b
         val failed = Regression.fails changes
@@ -91,7 +117,8 @@ structure Main = struct
           ("cyclicGroups",Result.Number (length (#groups s)))]
     in result "diff" (has "--json") status [
          ("policiesDiffer",Result.Flag changed),("override",Result.Flag danger),
-         ("warnings",Result.strings (if danger then [Regression.warning] else [])),
+         ("coverageCompatible",Result.Flag compatible),("coverageOverride",Result.Flag force),
+         ("warnings",Result.strings warnings),
          ("exactLocations",Result.Flag exact),("regression",Result.Flag failed),
          ("before",totals a),("after",totals b),("changes",Result.Array (map Diff.render changes))] end
 
@@ -106,7 +133,8 @@ structure Main = struct
                  else if not (has "--policy") orelse (cmd = "validate" andalso has "--root")
                       then raise Usage else ()
         val cfg = Option.map readPolicy policy
-        val obs = observations cfg opt
+        val document = observations cfg opt
+        val obs = #edges document
         fun pol () = require cfg
         fun analysis () = Analysis.build (pol ()) obs
         fun known v =
@@ -120,7 +148,7 @@ structure Main = struct
               val summary = if cmd = "check" then "Checked " else "Validated "
           in (status,entries,summary ^ Int.toString (length obs) ^ " observations.\n") end
     in case (cmd,ids) of
-         ("collect",[]) => (0,[],Collect.render obs)
+         ("collect",[]) => (0,[],Snapshot.render document)
        | ("check",[]) => check ()
        | ("validate",[]) => check ()
        | ("stats",[]) => query (Query.stats (analysis ()))

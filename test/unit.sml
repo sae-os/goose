@@ -242,3 +242,10 @@ val () = assert (length (makeRefs "name = input\ninclude $(name).txt\nx: input.t
 val () = assert (length (makeRefs "f = $(1).txt\ninclude $(call f,input)") = 1)
 val () = invalid (fn () => makeRefs "x=$(x)\ninclude $(x)")
 val () = invalid (fn () => makeRefs "include $(shell touch marker)")
+
+val cFiles = Inventory.add (Inventory.add tree "a/one.h" (SOME "")) "b/one.h" (SOME "")
+val cEnv = {owners=own,files=cFiles,cfg=resolution "(search \".\" \"c\" \"b\")(search \".\" \"c\" \"a\")"}
+val () = case Headers.scan cEnv ("x.c","/* #include \"no\" */\n# include <one.h>") of
+  [{dest=Reference.Local "b/one.h",...}] => () | _ => raise Fail "include order"
+val () = invalid (fn () => Headers.scan cEnv ("x.c","#include <unknown.h>"))
+val () = assert (length (Headers.scan cEnv ("a/x.c","#include \"one.h\""))=1)

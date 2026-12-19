@@ -2,6 +2,7 @@ signature POLICY = sig
   datatype severity = Error | Warning | Off
   type t
   val decode : Sexp.tree -> t
+  val components : t -> string list
   val known : t -> Core.id -> bool
   val owners : t -> Owners.t
   val observations : t -> Sexp.tree -> Core.observation list
@@ -14,6 +15,7 @@ structure Policy :> POLICY = struct
   datatype severity = Error | Warning | Off
   structure Names = RedBlackSetFn (struct type ord_key = string val compare = String.compare end)
   type t = {components:Names.set, rules:Names.set, cycles:severity, owners:Owners.t}
+  fun components ({components,...}:t) = Names.listItems components
   fun known ({components,...}:t) c = Names.member (components,name c)
   fun owners ({owners,...}:t) = owners
   fun severity ({cycles,...}:t) = cycles

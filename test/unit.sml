@@ -134,3 +134,10 @@ val () = assert (map #2 (Cargo.scan [
   ("consumer/Cargo.toml","[dependencies.demo]\nworkspace=true")]) = ["lib/Cargo.toml"])
 val () = invalid (fn () => Cargo.scan [
   ("Cargo.toml","[workspace.dependencies.demo]\npath='a'\npath='b'")])
+
+val graph = Graph.build ["a","b","c","d"] (map link [("a","b"),("b","a"),("a","c"),("c","b")])
+val () = assert (Graph.outgoing graph "a" = ["b","c"])
+val () = assert (Graph.incoming graph "b" = ["a","c"])
+val () = assert (List.exists (fn xs => xs = ["a","b","c"]) (Graph.groups graph))
+val () = assert (List.exists (fn xs => xs = ["d"]) (Graph.groups graph))
+val () = assert (Policy.components p = ["a","b"])

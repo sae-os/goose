@@ -1,4 +1,10 @@
 signature GRAPH = sig
+  type t
+  val build : string list -> Core.edge list -> t
+  val outgoing : t -> string -> string list
+  val incoming : t -> string -> string list
+  val groups : t -> string list list
+  val nodes : t -> string list
   (* One closed witness per nontrivial strongly connected component. *)
   val cycles : Core.edge list -> string list list
 end
@@ -34,9 +40,16 @@ structure Graph :> GRAPH = struct
        handle Found path => path
     end
 
-  fun cycles edges =
+  type t = {forward:Set.set Map.map,backward:Set.set Map.map,parts:Set.set list}
+  fun outgoing ({forward,...}:t) v = Set.listItems (neighbors forward v)
+  fun incoming ({backward,...}:t) v = Set.listItems (neighbors backward v)
+  fun groups ({parts,...}:t) = map Set.listItems parts
+  fun nodes ({forward,...}:t) = Map.listKeys forward
+
+  fun build names edges =
     let
-      val (g,r) = List.foldl add (Map.empty,Map.empty) edges
+      val initial = List.foldl (fn (v,g) => Map.insert (g,v,Set.empty)) Map.empty names
+      val (g,r) = List.foldl add (initial,initial) edges
       val finished = ref Set.empty
       val order = ref []
       val () = Map.appi (fn (v,_) =>
@@ -45,6 +58,11 @@ structure Graph :> GRAPH = struct
       fun component v =
         let val group = ref Set.empty
             val () = walk r seen (fn x => group := Set.add (!group,x)) v
-        in if Set.numItems (!group) < 2 then NONE else SOME (witness g (!group)) end
-    in List.mapPartial component (!order) end
+        in if Set.isEmpty (!group) then NONE else SOME (!group) end
+    in {forward=g,backward=r,parts=List.mapPartial component (!order)} end
+
+  fun cycles edges =
+    let val {forward,parts,...} = build [] edges
+    in List.mapPartial (fn group => if Set.numItems group < 2 then NONE
+                                    else SOME (witness forward group)) parts end
 end

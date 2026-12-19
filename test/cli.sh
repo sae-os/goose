@@ -140,3 +140,9 @@ status=0
     > build/failure || status=$?
 test "$status" -eq 4
 grep -q '"exit":4' build/failure
+
+set -- --policy examples/policy.sexp --observations examples/observations.sexp
+./build/goose impact elf "$@" --json | grep -q '"component":"kernel","distance":1'
+./build/goose explain kernel elf "$@" --alternatives --limit 10 | grep -q 'path: kernel -> elf'
+./build/goose diff examples/observations.sexp examples/forbidden.sexp --policy examples/policy.sexp |
+    grep -q 'regression: true'

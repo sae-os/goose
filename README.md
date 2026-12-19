@@ -25,6 +25,12 @@ Try `examples/forbidden.sexp` instead to see two denied source imports.
 These examples illustrate SaeOS ownership using sample locations.
 See the [input and output contracts](docs/format.md).
 
+## Architecture analysis
+
+Run `nix run . -- stats --policy examples/policy.sexp --observations examples/observations.sexp`.
+See [architecture queries](docs/analysis.md) for graph exports, dependency paths,
+impact, metrics and regression checks with `goose diff`.
+
 ## Development
 
 ```sh

@@ -11,3 +11,5 @@ report.sml
 inventory.sml
 git.sml
 workspace.sml
+cursor.sml
+cargo.sml

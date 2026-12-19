@@ -98,3 +98,12 @@ val () = Option.app (fn r =>
 val () = Option.app (fn r => invalid (fn () => Workspace.inventory r Owners.empty))
   (OS.Process.getEnv "GOOSE_INTENT")
 val () = invalid (fn () => Inventory.mount "." tree tree)
+
+val cargoFiles = [("Cargo.toml","[workspace.dependencies]\nfoo = { path='foo' }"),
+  ("app/Cargo.toml","[lib]\npath='src/lib.rs'\n[dependencies]\nfoo.workspace=true\n" ^
+    "alias={package='bar',features=['a','b'], optional=true,path='../bar'}\n" ^
+    "[target.'cfg(unix)'.dev-dependencies.demo]\npath='../demo'\n[build-dependencies]\nz='1'")]
+val () = assert (map #2 (Cargo.scan cargoFiles) =
+  ["foo/Cargo.toml","bar/Cargo.toml","demo/Cargo.toml"])
+val () = invalid (fn () => Cargo.scan [("Cargo.toml","[dependencies]\nx.workspace=true")])
+val () = invalid (fn () => Cargo.scan [("Cargo.toml","[dependencies]\nx={path=42}")])

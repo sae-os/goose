@@ -28,6 +28,7 @@ database.sml
 nix.sml
 native.sml
 shell.sml
+python.sml
 collect.sml
 routes.sml
 analysis.sml

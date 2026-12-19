@@ -269,3 +269,9 @@ fun shellRefs s = ShellScan.scan makeEnv ("x.sh",s)
 val () = assert (length (shellRefs "src=.\nsource \"$src/input.txt\"\ncat input.txt")=2)
 val () = assert (length (shellRefs ". \"$(dirname \"$0\")/input.txt\"")=1)
 val () = invalid (fn () => shellRefs "source $unknown/path")
+
+val pyEnv = {owners=own,files=Inventory.add tree "pkg/m.py" (SOME ""),cfg=[]}
+fun pyRefs s = PythonScan.scan pyEnv ("pkg/main.py",s)
+val () = assert (length (pyRefs "from . import m\nimport m\nimportlib.import_module('m')")=3)
+val () = assert (length (pyRefs "'''ignore\nimport bad\n'''\nopen('input.txt')")=1)
+val () = invalid (fn () => pyRefs "import unknown")

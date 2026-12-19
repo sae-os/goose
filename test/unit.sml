@@ -141,3 +141,16 @@ val () = assert (Graph.incoming graph "b" = ["a","c"])
 val () = assert (List.exists (fn xs => xs = ["a","b","c"]) (Graph.groups graph))
 val () = assert (List.exists (fn xs => xs = ["d"]) (Graph.groups graph))
 val () = assert (Policy.components p = ["a","b"])
+
+val () = assert (Routes.shortest graph "a" "b" = SOME ["a","b"])
+val () = assert (Routes.shortest graph "d" "a" = NONE)
+val () = assert (Routes.impact graph "b" = [("a",1),("c",1)])
+val () = assert (Routes.alternatives graph "a" "b" NONE =
+  ([["a","b"],["a","c","b"]],false))
+fun paths n =
+  let val names = List.tabulate (n,fn i => "v" ^ Int.toString i)
+      val g = Graph.build ("a"::"b"::names)
+        (List.concat (map (fn v => map link [("a",v),(v,"b")]) names))
+      val (routes,cut) = Routes.alternatives g "a" "b" (SOME 100)
+  in assert (length routes = Int.min (n,100) andalso cut = (n > 100)) end
+val () = List.app paths [99,100,101]

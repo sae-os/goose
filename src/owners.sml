@@ -25,6 +25,7 @@ end
 
 signature OWNERS = sig
   type t
+  val declarations : t -> string list
   val empty : t
   val decode : Sexp.tree -> t
   val split : Sexp.tree -> Sexp.tree * t
@@ -72,6 +73,11 @@ structure Owners :> OWNERS = struct
   fun validate known ({paths,outputs,...}:t) =
     let fun check (c,p) = if known c then () else reject "E113" p ("unknown owner " ^ name c)
     in Paths.app check paths; Paths.app check outputs end
+  fun declarations ({paths,outputs,repos}:t) =
+    let fun items tag bindings = map (fn (k,(v,_)) => tag ^ " " ^ k ^ " " ^ name v)
+                                     (Paths.listItemsi bindings)
+    in items "own" paths @ items "generated" outputs @
+       map (fn k => "repository " ^ k) (Paths.listKeys repos) end
   fun repositories ({repos,...}:t) = Paths.listKeys repos
   fun owner ({paths,...}:t) p file =
     case Relative.nearest (fn k => Paths.find (paths,k)) file of

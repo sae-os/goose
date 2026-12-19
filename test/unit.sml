@@ -164,3 +164,12 @@ val () = assert (metric "a" "depth" = (2,1) andalso metric "c" "depth" = (1,1))
 val () = assert (metric "e" "instability" = (0,0))
 val () = assert (metric "b" "transitive-dependencies" = (2,1))
 val () = assert (Analysis.increased ((1,3),(1,2)) andalso not (Analysis.increased ((0,0),(1,1))))
+
+val () = assert (Policy.settings p = Policy.settings (policy ("(metric depth error)" ^ ab)))
+val () = assert (Policy.metric (policy "(metric fan-in info)") "fan-in" = "info")
+val () = assert (Policy.settings (policy "(own \"x\" \"a\")") =
+                 Policy.settings (policy "(own \"./x\" \"a\")"))
+val () = assert (Policy.settings (policy "(own \"x\" \"b\")") <>
+                 Policy.settings (policy "(own \"x\" \"a\")"))
+val () = List.app (fn s => invalid (fn () => policy s))
+  ["(metric depth warning)(metric depth error)","(metric unknown info)","(metric depth off)"]

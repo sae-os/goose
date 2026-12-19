@@ -1,6 +1,8 @@
 signature POLICY = sig
   datatype severity = Error | Warning | Off
   type t
+  val metric : t -> string -> string
+  val settings : t -> string list
   val decode : Sexp.tree -> t
   val components : t -> string list
   val known : t -> Core.id -> bool
@@ -14,13 +16,21 @@ structure Policy :> POLICY = struct
   open Core Sexp
   datatype severity = Error | Warning | Off
   structure Names = RedBlackSetFn (struct type ord_key = string val compare = String.compare end)
-  type t = {components:Names.set, rules:Names.set, cycles:severity, owners:Owners.t}
+  type t = {components:Names.set, rules:Names.set, cycles:severity, levels:string Paths.map, owners:Owners.t}
   fun components ({components,...}:t) = Names.listItems components
   fun known ({components,...}:t) c = Names.member (components,name c)
   fun owners ({owners,...}:t) = owners
   fun severity ({cycles,...}:t) = cycles
   fun key (a,b,k) = String.concatWith "/" (map name [a,b,k])
   fun permits ({rules,...}:t) e = Names.member (rules,key e)
+  val metrics = ["fan-in","fan-out","instability","depth",
+                 "transitive-dependencies","transitive-dependents"]
+  fun metric ({levels,...}:t) k = getOpt (Paths.find (levels,k),"error")
+  fun settings (t as {rules,cycles,owners,...}:t) =
+    let val mode = case cycles of Error => "error" | Warning => "warning" | Off => "off"
+    in ["cycles " ^ mode] @ map (fn k => "metric " ^ k ^ " " ^ metric t k) metrics @
+       map (fn c => "component " ^ c) (components t) @
+       map (fn r => "allow " ^ r) (Names.listItems rules) @ Owners.declarations owners end
   fun bad p = reject "E100" p
   fun identifier p s =
     case id s of SOME x => x | NONE => bad p "invalid identifier"
@@ -49,8 +59,16 @@ structure Policy :> POLICY = struct
         | declare (_,set) = set
       val names = List.foldl declare Names.empty forms
       val () = Owners.validate (fn c => Names.member (names,name c)) mappings
+      fun setting ((p,Form [(_,Atom "metric"),(_,Atom k),(_,Atom level)]),m) =
+            if not (List.exists (fn x => k = x) metrics) then bad p "unknown metric"
+            else if Paths.inDomain (m,k) then bad p "duplicate metric"
+            else if List.exists (fn x => x = level) ["error","warning","info"]
+                 then Paths.insert (m,k,level) else bad p "invalid metric severity"
+        | setting (_,m) = m
+      val levels = List.foldl setting Paths.empty forms
       fun rule ((p,Form [(_,Atom "allow"),a,b,k]),(set,mode)) =
             (unique set p (key (edge names (a,b,k))),mode)
+        | rule ((_,Form [(_,Atom "metric"),(_,Atom _),(_,Atom _)]),acc) = acc
         | rule ((_,Form [(_,Atom "component"),_]),acc) = acc
         | rule ((p,Form [(_,Atom "cycles"),(_,Atom value)]),(set,mode)) =
             if Option.isSome mode then bad p "duplicate cycles setting"
@@ -59,7 +77,7 @@ structure Policy :> POLICY = struct
         | rule ((p,_),_) = bad p "unknown or malformed policy declaration"
       val (rules,mode) = List.foldl rule (Names.empty,NONE) forms
     in if Names.isEmpty names then bad loc "expected at least one component"
-       else {owners=mappings,components=names,rules=rules,cycles=Option.getOpt (mode,Error)}
+       else {levels=levels,owners=mappings,components=names,rules=rules,cycles=Option.getOpt (mode,Error)}
     end
 
   fun positive (p,Atom s) =

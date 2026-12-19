@@ -284,3 +284,5 @@ val () = assert (length (PythonScan.scan
 val () = assert (length (makeRefs "key=x\nfile_x=input.txt\ninclude $(file_$(key))")=1)
 val () = invalid (fn () => pyRefs "open('/etc/passwd')")
 val () = assert (length (MakeScan.scan pyEnv ("Makefile","\tPOST=\"pkg/m.py --run\" cmd"))=1)
+val () = assert (length (nixRefs "''echo ''${HOME}'';\nimport ./input.txt")=1)
+val () = invalid (fn () => nixRefs "/*")

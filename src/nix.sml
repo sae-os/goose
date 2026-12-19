@@ -24,7 +24,8 @@ structure NixScan = struct
                   if !mode="/*" then (case find "*/" s of NONE => rev acc
                     | SOME n => (mode:="";lex (drop (n+2) s) acc))
                   else if !mode<>"" then
-                    if starts [!mode] s then (mode:="";lex (drop 2 s) acc)
+                    if starts ["''${"] s then lex (drop 4 s) acc
+                    else if starts [!mode] s then (mode:="";lex (drop 2 s) acc)
                     else if starts ["${"] s then
                       let val (v,r) = first #"}" (drop 2 s)
                       in lex r (v::acc) end
@@ -51,5 +52,6 @@ structure NixScan = struct
                 | walk ("builtins.readFile"::v::xs) = dep "nix-read" v::walk xs
                 | walk (x::xs) = if path x then dep "nix-path" x::walk xs else walk xs
           in walk (lex line []) end
-    in flat row (lines input) end
+    in let val result = flat row (lines input)
+       in if !mode="" then result else bad (Relative.loc file) "unclosed Nix comment or string" end end
 end

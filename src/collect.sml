@@ -1,8 +1,8 @@
 structure Collect = struct
   open Reference
-  fun basic ({owners,files,...}:env) inputs =
-    let val manifests = List.filter (Language.matches "cargo" o #1) inputs
-        val rust = List.filter (Language.matches "rust" o #1) inputs
+  fun basic langs ({owners,files,...}:env) inputs =
+    let val manifests = if not (Language.member langs "cargo") then [] else List.filter (Language.matches "cargo" o #1) inputs
+        val rust = if not (Language.member langs "rust") then [] else List.filter (Language.matches "rust" o #1) inputs
         fun reference (p:Core.location,k,Rust.Literal s) =
               direct p k (Relative.resolve p (Relative.dir (#file p)) s)
           | reference (p,k,Rust.Output path) =
@@ -19,7 +19,10 @@ structure Collect = struct
         val () = List.app (fn (f,_) => ignore (Owners.owner owners (Relative.loc f) f)) inputs
         fun selected lang f = if Language.member langs lang then
           Scan.flat (f env) (List.filter (Language.matches lang o #1) inputs) else []
-        val refs = basic env inputs @ selected "make" MakeScan.scan @ selected "c" (fn e => fn input as (file,_) => Headers.collect e (getOpt (Paths.find (contexts,file),[Headers.default])) input)
+        fun headers e (input as (file,_)) =
+          Headers.collect e (getOpt (Paths.find (contexts,file),[Headers.default])) input
+        val refs = basic langs env inputs
+          @ selected "make" MakeScan.scan @ selected "c" headers
           @ selected "python" PythonScan.scan
           @ selected "shell" ShellScan.scan
           @ selected "asm" (Native.scan "asm") @ selected "linker" (Native.scan "linker")

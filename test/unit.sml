@@ -64,3 +64,9 @@ val other = "(edge \"a\" \"b\" source-import \"src/y\" 9 2)"
 val () = assert (codes (check ab (wrong ^ other)) = ["E201","E201"])
 val () = assert (map Engine.describe (check ab (wrong ^ other)) =
                  map Engine.describe (check ab (other ^ wrong)))
+
+val () = assert (Utf8.valid "\240\159\170\191")
+val () = List.app (fn s => invalid (fn () => parse s))
+  ["\"\192\128\"", "\"\237\160\128\"", "\"\244\144\128\128\"", "\"\195\""]
+val () = assert (Report.human (false,{code="W",message="warning",at=NONE}) =
+                 "warning[W]: warning\n")

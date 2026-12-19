@@ -7,7 +7,7 @@ build/goose: goose.mlb $(wildcard src/*)
 	mlton -output $@ goose.mlb
 
 run: build
-	@./build/goose
+	@./build/goose $(ARGS)
 
 build/unit: $(wildcard src/* test/*.sml test/*.mlb)
 	mkdir -p build
@@ -15,8 +15,7 @@ build/unit: $(wildcard src/* test/*.sml test/*.mlb)
 
 test: build build/unit
 	@./build/unit
-	@./build/goose > build/actual.txt
-	cmp test/expected.txt build/actual.txt
+	@sh test/cli.sh
 
 lint:
 	reuse lint

@@ -64,6 +64,7 @@ structure Sexp :> SEXP = struct
          | SOME #")" => (ignore (take ()); Form (rev acc))
          | _ => items p depth (expr depth::acc))
       val () = spaces ()
+      val () = if Utf8.valid text then () else bad (pos ()) "invalid UTF-8"
       val result = expr 0
       val () = spaces ()
     in if Option.isSome (peek ()) then bad (pos ()) "trailing expression" else result end

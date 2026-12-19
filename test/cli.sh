@@ -1,0 +1,56 @@
+set -eu
+p=build/policy.sexp
+o=build/observations.sexp
+
+expect() {
+    status=0
+    ./build/goose "$@" > build/stdout 2> build/stderr || status=$?
+    test "$status" = "$want"
+    printf '%s' "$out" > build/expected
+    diff -u build/expected build/stdout
+    printf '%s' "$err" > build/expected
+    diff -u build/expected build/stderr
+}
+
+printf '%s\n' '(observations (format 1) (edge "a" "b" cargo "a/file" 3 1) (edge "b" "a" cargo "b/file" 1 2))' > "$o"
+for mode in off warning error; do
+    printf '(policy (format 1) (component "a") (component "b") (cycles %s) (allow "a" "b" cargo))\n' "$mode" > "$p"
+    set -- --policy "$p" --observations "$o"
+    want=0 out='Validated 2 observations.
+' err=''
+    expect validate "$@"
+    want=1 out='' err='error[E201]: forbidden dependency b -> a (cargo)
+  --> b/file:1:2
+'
+    cycle=''
+    case "$mode" in
+        warning) severity=warning code=W202 ;;
+        error) severity=error code=E202 ;;
+    esac
+    if test "$mode" != off; then
+        err="$err$severity[$code]: dependency cycle a -> b -> a
+"
+        cycle=',{"severity":"'"$severity"'","code":"'"$code"'","message":"dependency cycle a -> b -> a","location":null}'
+    fi
+    expect check "$@"
+    err='' out='{"version":1,"exit":1,"diagnostics":[{"severity":"error","code":"E201","message":"forbidden dependency b -> a (cargo)","location":{"file":"b/file","line":1,"column":2}}'"$cycle"']}
+'
+    expect check --json "$@"
+done
+want=2 out='' err='error[E002]: invalid arguments (see goose --help)
+'
+expect check --policy "$p"
+expect check "$@" --policy "$p"
+want=4 err='error[E300]: cannot read build/missing
+'
+expect validate --policy build/missing --observations "$o"
+printf '(policy\n' > "$p"
+want=2 err='error[E001]: unclosed list
+  --> build/policy.sexp:1:1
+'
+expect validate "$@"
+printf '%s\n' '(policy (format 1) (component "a") (component "b") (cycles warning) (allow "a" "b" cargo) (allow "b" "a" cargo))' > "$p"
+want=0 out='Checked 2 observations.
+' err='warning[W202]: dependency cycle a -> b -> a
+'
+expect check "$@"

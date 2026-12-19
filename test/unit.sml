@@ -80,3 +80,9 @@ val () = invalid (fn () => Owners.merge (own,owners "(own \"src\" \"a\")"))
 val () = invalid (fn () => policy "(own \"src\" \"c\")")
 val () = invalid (fn () => Relative.resolve pos "a" "../../x")
 val () = assert (Relative.resolve pos "a/b" "../x" = "a/x")
+
+val tree = Inventory.filesystem "test/tree" []
+val () = assert (Inventory.has tree "input.txt")
+val () = assert (Inventory.sources tree = [("example.rs","fn main() {}\n")])
+val () = invalid (fn () => Inventory.add tree "example.rs" (SOME ""))
+val () = assert (null (Inventory.sources (Inventory.filesystem "test/tree" ["example.rs"])))

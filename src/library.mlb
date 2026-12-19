@@ -8,3 +8,4 @@ owners.sml
 policy.sml
 engine.sml
 report.sml
+inventory.sml

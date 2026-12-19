@@ -2,16 +2,20 @@
 
 build: build/goose
 
-build/goose: goose.mlb src/main.sml
+build/goose: goose.mlb $(wildcard src/*)
 	mkdir -p build
 	mlton -output $@ goose.mlb
 
 run: build
-	@./build/goose
+	@./build/goose $(ARGS)
 
-test: build
-	@./build/goose > build/actual.txt
-	cmp test/expected.txt build/actual.txt
+build/unit: $(wildcard src/* test/*.sml test/*.mlb)
+	mkdir -p build
+	mlton -output $@ test/unit.mlb
+
+test: build build/unit
+	@./build/unit
+	@sh test/cli.sh
 
 lint:
 	reuse lint

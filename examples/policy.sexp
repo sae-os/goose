@@ -1,0 +1,7 @@
+(policy (format 1)
+  (component "kernel")
+  (component "elf")
+  (component "host-tests")
+  (component "runtime")
+  (allow "kernel" "elf" cargo)
+  (allow "host-tests" "elf" cargo))

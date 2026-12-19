@@ -1,0 +1,72 @@
+fun assert true = () | assert false = raise Fail "assertion failed"
+val () = assert (Option.isSome (Core.id "a-1"))
+val () = assert (not (Option.isSome (Core.id "1a")))
+val () = assert (Core.path "./a//b" = SOME "a/b")
+val () = List.app (fn s => assert (Core.path s = NONE)) ["", "/a", "../a", "C:/x"]
+val pos = {file="input",line=2,column=4}
+val () = assert (Core.display pos = "input:2:4")
+val () = (Core.reject "E100" pos "bad" handle Core.Invalid d => assert (#at d = SOME pos))
+
+val parse = Sexp.read "test"
+val () = case parse "; heading\r\n (a \"b\\\"c\\\\d\" ())" of
+  ({line=2,column=2,...}, Sexp.Form [(_,Sexp.Atom "a"),(_,Sexp.Quoted "b\"c\\d"),
+                                    (_,Sexp.Form [])]) => ()
+| _ => raise Fail "reader"
+fun invalid f = (ignore (f ()); raise Fail "accepted invalid input")
+                handle Core.Invalid _ => ()
+val () = List.app (fn s => invalid (fn () => parse s))
+  ["", "(", ")", "() ()", "\"", "\"\\q\"", String.implode (List.tabulate (129,fn _ => #"("))]
+
+fun ident s = valOf (Core.id s)
+fun link (a,b) = (ident a,ident b,ident "cargo")
+val edges = map link [("a","b"),("b","c"),("c","a"),("a","b"),("q","q"),
+                      ("a","x"),("x","y"),("y","x"),("z","w")]
+val () = assert (Graph.cycles edges = [["a","b","c","a"],["x","y","x"]])
+val () = assert (Graph.cycles edges = Graph.cycles (rev edges))
+val () = assert (null (Graph.cycles (map link [("a","b"),("b","c")])))
+
+fun policy extra = Policy.decode (parse ("(policy (format 1) " ^ extra ^
+  " (component \"a\") (component \"b\"))"))
+fun observe p s = Policy.observations p (parse ("(observations (format 1)\n" ^ s ^ ")"))
+val ab = "(allow \"a\" \"b\" cargo)"
+val ba = "(allow \"b\" \"a\" cargo)"
+val p = policy ab
+val sample = "(edge \"a\" \"b\" cargo \"src/x\" 9 2)"
+val obs = hd (observe p sample)
+val () = assert (#line (#input obs) = 2 andalso #line (#site obs) = 9)
+val () = assert (Policy.permits p (#edge obs))
+val () = List.app (fn s => invalid (fn () => policy s))
+  [ab ^ ab, "(component \"a\")", "(exception x)", "(cycles warn)",
+   "(cycles off)(cycles off)", "(allow \"a\" \"c\" cargo)"]
+val () = List.app (fn s => invalid (fn () => observe p s))
+  ["(waive x)", "(edge \"a\" \"c\" cargo \"x\" 1 1)",
+   "(edge \"a\" \"b\" cargo \"x\" 1 999999999999999999999999999999)"]
+val () = invalid (fn () => Policy.decode (parse "(policy (format 2))"))
+
+fun check rules input =
+  let val cfg = policy rules in Engine.check cfg (observe cfg input) end
+val reverseEdge = "(edge \"b\" \"a\" cargo \"b/file\" 1 1)"
+val both = sample ^ reverseEdge
+fun codes fs = map (#code o Engine.describe) fs
+val () = List.app (fn (mode,expected) =>
+  let val setting = "(cycles " ^ mode ^ ")"
+      val legal = check (ab ^ ba ^ setting) both
+      val illegal = check (ab ^ setting) both
+  in assert (codes legal = expected);
+     assert (List.exists Engine.error legal = (mode = "error"));
+     assert (codes illegal = "E201" :: expected andalso List.exists Engine.error illegal)
+  end) [("error",["E202"]),("warning",["W202"]),("off",[])]
+val () = assert (codes (check (ab ^ ba) both) = ["E202"])
+val () = assert (codes (check "" (sample ^ sample)) = ["E201"])
+val () = assert (null (check "" "(edge \"a\" \"a\" source-import \"x\" 1 1)"))
+val wrong = "(edge \"a\" \"b\" source-import \"src/x\" 9 2)"
+val other = "(edge \"a\" \"b\" source-import \"src/y\" 9 2)"
+val () = assert (codes (check ab (wrong ^ other)) = ["E201","E201"])
+val () = assert (map Engine.describe (check ab (wrong ^ other)) =
+                 map Engine.describe (check ab (other ^ wrong)))
+
+val () = assert (Utf8.valid "\240\159\170\191")
+val () = List.app (fn s => invalid (fn () => parse s))
+  ["\"\192\128\"", "\"\237\160\128\"", "\"\244\144\128\128\"", "\"\195\""]
+val () = assert (Report.human (false,{code="W",message="warning",at=NONE}) =
+                 "warning[W]: warning\n")

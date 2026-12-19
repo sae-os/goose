@@ -16,3 +16,4 @@ cargo.sml
 rust.sml
 collect.sml
 routes.sml
+analysis.sml

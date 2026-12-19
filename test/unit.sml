@@ -154,3 +154,13 @@ fun paths n =
       val (routes,cut) = Routes.alternatives g "a" "b" (SOME 100)
   in assert (length routes = Int.min (n,100) andalso cut = (n > 100)) end
 val () = List.app paths [99,100,101]
+
+val summary = Analysis.build p (observe p (both ^ sample ^ wrong))
+val () = assert (#raw summary = 4 andalso #unique summary = 3 andalso length (#edges summary) = 3)
+val layered = Graph.build ["a","b","c","d","e"] (map link [("a","b"),("b","c"),("c","b"),("c","d")])
+val ms = Analysis.metrics layered
+fun metric v k = #2 (valOf (List.find (fn (name,_) => name = k) (valOf (Paths.find (ms,v)))))
+val () = assert (metric "a" "depth" = (2,1) andalso metric "c" "depth" = (1,1))
+val () = assert (metric "e" "instability" = (0,0))
+val () = assert (metric "b" "transitive-dependencies" = (2,1))
+val () = assert (Analysis.increased ((1,3),(1,2)) andalso not (Analysis.increased ((0,0),(1,1))))

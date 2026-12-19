@@ -210,3 +210,11 @@ val () = invalid (fn () => Language.choose (SOME "rust,typo"))
 val () = assert (Language.matches "linker" ".cargo/config.toml")
 val () = assert (Language.matches "asm" "boot.S" andalso Language.matches "c" "boot.S")
 val () = assert (null (Inventory.sources (Inventory.scan ["make"] "test/tree" [])))
+
+fun resolution s = Resolution.decode (parse ("(resolution (format 1)" ^ s ^ ")"))
+val cfg = resolution "(external \".\" \"python:http.*\" \"stdlib\")(bind \"src\" \"X\" \"a\")"
+val () = assert (Resolution.external cfg "foo" "python" "http.server" = SOME "stdlib")
+val () = assert (Resolution.external cfg "foo" "python" "httpx" = NONE)
+val () = assert (Resolution.lookup cfg "bind" "src2/foo" "X" = NONE)
+val () = invalid (fn () => resolution "(map \".\" \"key\" \"../foo\")")
+val () = invalid (fn () => resolution "(bind \".\" \"k\" \"a\")(bind \".\" \"k\" \"b\")")

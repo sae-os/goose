@@ -230,7 +230,7 @@ val env = {owners=own,files=tree,cfg=resolution "(external \".\" \"c:input.txt\"
 val () = case #dest (Reference.resolve env pos "c" "header" "input.txt" ["input.txt"]) of
   Reference.Local _ => () | _ => raise Fail "external shadowed local"
 
-val snap = Collect.snapshot {owners=Owners.merge (outputs,owners "(own \"app\" \"a\")"),files=inputs,cfg=[]} ["rust"] "git-index" NONE []
+val snap = Collect.snapshot {owners=Owners.merge (outputs,owners "(own \"app\" \"a\")"),files=inputs,cfg=[]} ["rust"] "git-index" NONE Paths.empty
 val replay = Snapshot.read p (parse (Snapshot.render snap))
 val () = assert (#coverage replay = #coverage snap andalso #evidence snap = #evidence replay)
 val () = assert (Snapshot.render replay = Snapshot.render snap)
@@ -249,3 +249,10 @@ val () = case Headers.scan cEnv ("x.c","/* #include \"no\" */\n# include <one.h>
   [{dest=Reference.Local "b/one.h",...}] => () | _ => raise Fail "include order"
 val () = invalid (fn () => Headers.scan cEnv ("x.c","#include <unknown.h>"))
 val () = assert (length (Headers.scan cEnv ("a/x.c","#include \"one.h\""))=1)
+
+val database = Database.decode "/repo" (Relative.loc "commands") (JSON.ARRAY
+  (map (fn arg => JSON.OBJECT [("file",JSON.STRING "x.c"),("directory",JSON.STRING "/repo"),
+    ("command",JSON.STRING arg)]) ["cc -Ia","cc -I b","cc -I'a'"]))
+val () = assert (length (Headers.collect cEnv (valOf (Paths.find (database,"x.c")))
+  ("x.c","#include <one.h>"))=2)
+val () = invalid (fn () => Database.tokenize (Relative.loc "commands") "cc $(touch marker)")

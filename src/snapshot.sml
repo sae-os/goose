@@ -18,8 +18,15 @@ structure Snapshot = struct
         | Generated (owner,k) => ["generated",owner,k]
     in frame (Core.display site::kind::context::target) end
   fun make env coverage refs : t =
-    {coverage=SOME coverage,edges=List.mapPartial (observation env) refs,
-     evidence=map evidence refs}
+    let
+        fun add (r:Reference.t,(seen,out)) =
+          if #context r = "" then (seen,r::out) else
+          let val key = evidence {site= #site r,kind= #kind r,dest= #dest r,context=""}
+          in if Paths.inDomain (seen,key) then (seen,out)
+             else (Paths.insert (seen,key,()),r::out) end
+        val (_,out) = List.foldl add (Paths.empty,[]) refs
+    in {coverage=SOME coverage,edges=List.mapPartial (observation env) (rev out),
+        evidence=map evidence refs} end
   fun quoted (p,Quoted s) = s | quoted (p,_) = bad p "expected quoted metadata"
   fun read pol (p,Form ((_,Atom "observations")::
                  (q,Form [(_,Atom "format"),(_,Atom "2")])::

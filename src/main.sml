@@ -1,6 +1,6 @@
 structure Main = struct
   val unsafeCoverage = "--dangerously-enforce-across-different-coverage"
-  val liveFlags = ["--collectors","--config","--profile"]
+  val liveFlags = ["--collectors","--config","--profile","--compile-commands"]
   val override = "--dangerously-enforce-across-different-policies"
   val usage =
     "Usage: goose validate --policy FILE --observations FILE [--json]\n" ^
@@ -9,7 +9,7 @@ structure Main = struct
     "       goose diff BEFORE (AFTER|--root DIR [--owners FILE]) [--json]\n" ^
     "         (--policy FILE|--before-policy FILE --after-policy FILE)\n" ^
     "         [--exact-locations] [--fail-on-regression [" ^ override ^ "]]\n" ^
-    "       Live flags: --collectors LIST --config FILE --profile NAME\n" ^
+    "       Live flags: --collectors LIST --config FILE --profile NAME --compile-commands FILE\n" ^
     "       Coverage override: " ^ unsafeCoverage ^ "\n" ^
     "INPUT: --observations FILE or --root DIR [--owners FILE]\n" ^
     "COMMAND: check | stats | inspect ID | impact ID\n" ^
@@ -56,7 +56,8 @@ structure Main = struct
             val profile = opt "--profile"
             val rules = Profile.select (Option.map load (opt "--config")) profile
             val (mode,files) = Workspace.scan langs root mappings
-            val doc = Collect.snapshot {owners=mappings,files=files,cfg=rules} langs mode profile []
+            val contexts = case opt "--compile-commands" of NONE => Paths.empty | SOME path => if member langs "c" then Database.load root path else raise Usage
+            val doc = Collect.snapshot {owners=mappings,files=files,cfg=rules} langs mode profile contexts
             val () = Option.app (fn pol => List.app (fn {edge=(_,b,_),site,...} =>
               if Policy.known pol b then () else Core.reject "E113" site "unknown generated owner")
               (#edges doc)) cfg

@@ -19,9 +19,10 @@ structure Collect = struct
         val () = List.app (fn (f,_) => ignore (Owners.owner owners (Relative.loc f) f)) inputs
         fun selected lang f = if Language.member langs lang then
           Scan.flat (f env) (List.filter (Language.matches lang o #1) inputs) else []
-        val refs = basic env inputs @ selected "make" MakeScan.scan @ selected "c" Headers.scan
-    in Snapshot.make env (Snapshot.provenance env langs mode profile contexts) refs end
+        val refs = basic env inputs @ selected "make" MakeScan.scan @ selected "c" (fn e => fn input as (file,_) => Headers.collect e (getOpt (Paths.find (contexts,file),[Headers.default])) input)
+        val keys = Scan.sorted (map Headers.identity (List.concat (Paths.listItems contexts)))
+    in Snapshot.make env (Snapshot.provenance env langs mode profile keys) refs end
   fun run owners files = #edges (snapshot {owners=owners,files=files,cfg=[]}
-                                ["cargo","rust"] "filesystem" NONE [])
+                                ["cargo","rust"] "filesystem" NONE Paths.empty)
   fun render edges = Snapshot.render {edges=edges,coverage=NONE,evidence=[]}
 end

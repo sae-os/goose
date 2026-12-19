@@ -17,6 +17,8 @@ cargo.sml
 rust.sml
 scan.sml
 resolution.sml
+profile.sml
+reference.sml
 collect.sml
 routes.sml
 analysis.sml

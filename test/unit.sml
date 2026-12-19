@@ -218,3 +218,14 @@ val () = assert (Resolution.external cfg "foo" "python" "httpx" = NONE)
 val () = assert (Resolution.lookup cfg "bind" "src2/foo" "X" = NONE)
 val () = invalid (fn () => resolution "(map \".\" \"key\" \"../foo\")")
 val () = invalid (fn () => resolution "(bind \".\" \"k\" \"a\")(bind \".\" \"k\" \"b\")")
+
+val profileDoc = parse "(resolution (format 1)(profile \"bios\" (bind \".\" \"BOOT\" \"bios\")))"
+val () = invalid (fn () => Profile.select (SOME profileDoc) (SOME "missing"))
+val () = assert (Resolution.lookup (Profile.select (SOME profileDoc) (SOME "bios"))
+                  "bind" "Makefile" "BOOT" = SOME "bios")
+fun conditional "if" = Profile.Enter NONE | conditional "else" = Profile.Otherwise
+  | conditional "end" = Profile.Leave | conditional _ = Profile.Source
+val () = assert (map #2 (Profile.filter conditional (Scan.lines ("test","if\na\nelse\nb\nend"))) = ["a","b"])
+val env = {owners=own,files=tree,cfg=resolution "(external \".\" \"c:input.txt\" \"system\")"}
+val () = case #dest (Reference.resolve env pos "c" "header" "input.txt" ["input.txt"]) of
+  Reference.Local _ => () | _ => raise Fail "external shadowed local"

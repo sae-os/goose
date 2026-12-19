@@ -16,11 +16,13 @@ structure Profile = struct
     | select (SOME (p,_)) _ = Scan.bad p "invalid configuration"
 
   (* Unknown predicates retain both branches. *)
-  datatype directive = Enter of bool option | Otherwise | Leave | Source
+  datatype directive = Enter of bool option | ElseIf | Otherwise | Leave | Source
   fun filter classify rows =
     let fun step ((p,line),(stack,acc)) =
           case classify line of
             Enter value => (value::stack,acc)
+          | ElseIf => (case stack of [] => Scan.bad p "unexpected elif"
+                        | _::xs => (NONE::xs,acc))
           | Otherwise => (case stack of [] => Scan.bad p "unexpected else"
                            | x::xs => (Option.map not x::xs,acc))
           | Leave => (case stack of [] => Scan.bad p "unexpected endif" | _::xs => (xs,acc))

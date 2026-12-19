@@ -288,3 +288,7 @@ val () = assert (length (nixRefs "''echo ''${HOME}'';\nimport ./input.txt")=1)
 val () = invalid (fn () => nixRefs "/*")
 val () = assert (map (#line o #site) (MakeScan.scan pyEnv
   ("Makefile","\tpython3 pkg/m.py && \\\n\tpython3 pkg/m.py")) = [1,2])
+val () = assert (length (Headers.traverse makeEnv database [])=0)
+val nestedC = Inventory.add cFiles "common.h" (SOME "#include <one.h>")
+val () = assert (length (Headers.traverse {owners=own,files=nestedC,cfg=[]} database
+  [("common.h","#include <one.h>"),("x.c","#include \"common.h\"")])=4)

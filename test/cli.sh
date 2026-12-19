@@ -54,3 +54,13 @@ want=0 out='Checked 2 observations.
 ' err='warning[W202]: dependency cycle a -> b -> a
 '
 expect check "$@"
+
+want=0 err='' out='{"version":1,"exit":0,"diagnostics":[]}
+'
+expect check --policy examples/policy.sexp --observations examples/observations.sexp --json
+want=1 out='' err='error[E201]: forbidden dependency host-tests -> kernel (source-import)
+  --> tools/host-tests/src/lib.rs:12:1
+error[E201]: forbidden dependency host-tests -> kernel (source-import)
+  --> tools/host-tests/src/lib.rs:26:1
+'
+expect check --policy examples/policy.sexp --observations examples/forbidden.sexp

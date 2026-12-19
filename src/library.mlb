@@ -14,3 +14,4 @@ workspace.sml
 cursor.sml
 cargo.sml
 rust.sml
+collect.sml

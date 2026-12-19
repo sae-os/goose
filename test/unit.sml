@@ -116,3 +116,15 @@ val () = assert (map #2 refs = ["source-import","data-import","source-import","d
 val () = assert (#line (#1 (hd refs)) = 2)
 val () = List.app (fn s => invalid (fn () => rust s))
   ["include!(input)", "mod m { #[path=\"x\"] mod n; }", "/*", "include_bytes!(env!(\"X\"))"]
+
+val generated = "include_bytes!(concat!(env!(\"OUT_DIR\"),\"/out.bin\"))"
+val pkg = Inventory.add Inventory.empty "app/Cargo.toml" (SOME "[package]\nname='app'")
+val inputs = Inventory.add pkg "app/src/lib.rs" (SOME generated)
+val outputs = owners "(generated \"app\" \"out.bin\" \"b\")"
+val cfg = Owners.merge (outputs,owners "(own \"app\" \"a\")")
+val entries = Collect.run cfg inputs
+val () = assert (codes (Engine.check p entries) = ["E201"])
+val () = assert (length (Policy.observations p (parse (Collect.render entries))) = 1)
+val () = invalid (fn () => Collect.run (owners "(own \"app\" \"a\")") inputs)
+val () = invalid (fn () => Owners.merge (outputs, owners "(generated \"app\" \"out.bin\" \"a\")"))
+val () = invalid (fn () => Collect.run cfg (Inventory.add pkg "app/x.rs" (SOME "include!(\"absent\")")))

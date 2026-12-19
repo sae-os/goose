@@ -3,7 +3,7 @@ structure Collect :> sig
   val render : Core.observation list -> string
 end = struct
   fun run owners files =
-    let val inputs = Inventory.sources files
+    let val inputs = List.filter (Language.relevant ["cargo","rust"] o #1) (Inventory.sources files)
         val (manifests,rust) = List.partition (fn (f,_) => OS.Path.file f = "Cargo.toml") inputs
         val () = List.app (fn (f,_) => ignore (Owners.owner owners (Relative.loc f) f)) inputs
         fun resolve (p:Core.location,kind,target) =

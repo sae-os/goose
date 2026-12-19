@@ -204,3 +204,9 @@ fun loss mode =
   let val rules = ab ^ ba ^ "(metric instability " ^ mode ^ ")(metric depth info)"
   in fails (analyzed rules both) (analyzed rules sample) end
 val () = assert (loss "error" andalso not (loss "warning") andalso not (loss "info"))
+
+val () = assert (Language.choose (SOME "rust,cargo") = ["cargo","rust"])
+val () = invalid (fn () => Language.choose (SOME "rust,typo"))
+val () = assert (Language.matches "linker" ".cargo/config.toml")
+val () = assert (Language.matches "asm" "boot.S" andalso Language.matches "c" "boot.S")
+val () = assert (null (Inventory.sources (Inventory.scan ["make"] "test/tree" [])))

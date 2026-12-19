@@ -8,6 +8,7 @@ owners.sml
 policy.sml
 engine.sml
 report.sml
+language.sml
 inventory.sml
 git.sml
 workspace.sml

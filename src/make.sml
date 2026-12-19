@@ -3,6 +3,15 @@ structure MakeScan = struct
   fun scan env (input as (file,_)) =
     let val root = getOpt (binding env file "CURDIR",".")
         val defs = ref Paths.empty
+        val physical = Vector.fromList (lines input)
+        fun scriptSite (p:Core.location) (offset:int*int) x =
+          let fun loop i start =
+                if i >= Vector.length physical then (p,offset)
+                else let val (q,line) = Vector.sub (physical,i)
+                     in case find x (drop start line) of
+                       SOME n => ({file=file,line=i+1,column=start+n+1},(i,start+n+size x))
+                     | NONE => if ends ["\\"] line then loop (i+1) 0 else (p,offset) end
+          in loop (#1 offset) (#2 offset) end
         fun condition s =
           let val (opn,rest) = first #" " (trim s)
               val (a,b) = first #"," (unparen (trim rest))
@@ -65,7 +74,11 @@ structure MakeScan = struct
                           val value = if rhs="" then x else rhs
                       in if starts ["\"","'"] value then drop 1 value else value end
                     val scripts = List.filter localScript (map token (fileTokens s))
-                in map (fn x => emit "make-recipe" (expand p 0 [] x)) scripts end
+                    fun walk _ [] = []
+                      | walk offset (x::xs) =
+                          let val (q,next) = scriptSite p offset x
+                          in plain env q "make" "make-recipe" root (expand q 0 [] x)::walk next xs end
+                in walk (#line p-1,0) scripts end
               val (lhs,rhs) = first #"=" line
               val name = trim (if ends [":","?","+"] lhs then take (size lhs-1) lhs else lhs)
           in case words line of [] => []

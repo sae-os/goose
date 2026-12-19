@@ -25,3 +25,11 @@ check: test lint
 
 clean:
 	rm -rf build
+
+.PHONY: bench
+bench: build build/generate
+	@sh bench/run.sh
+
+build/generate: bench/generate.sml
+	mkdir -p build
+	mlton -output $@ $<

@@ -1,7 +1,7 @@
 version = 1
 
 [[annotations]]
-path = ["docs/**", "examples/**", ".github/**", "src/**", "test/**", "goose.mlb", "Makefile", "README.md", ".gitignore", "flake.nix", "flake.lock"]
+path = ["bench/**", "docs/**", "examples/**", ".github/**", "src/**", "test/**", "goose.mlb", "Makefile", "README.md", ".gitignore", "flake.nix", "flake.lock"]
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Sreehari Anil"
 SPDX-License-Identifier = "AGPL-3.0-only"

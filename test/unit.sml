@@ -204,3 +204,91 @@ fun loss mode =
   let val rules = ab ^ ba ^ "(metric instability " ^ mode ^ ")(metric depth info)"
   in fails (analyzed rules both) (analyzed rules sample) end
 val () = assert (loss "error" andalso not (loss "warning") andalso not (loss "info"))
+
+val () = assert (Language.choose (SOME "rust,cargo") = ["cargo","rust"])
+val () = invalid (fn () => Language.choose (SOME "rust,typo"))
+val () = assert (Language.matches "linker" ".cargo/config.toml")
+val () = assert (Language.matches "asm" "boot.S" andalso Language.matches "c" "boot.S")
+val () = assert (null (Inventory.sources (Inventory.scan ["make"] "test/tree" [])))
+
+fun resolution s = Resolution.decode (parse ("(resolution (format 1)" ^ s ^ ")"))
+val cfg = resolution "(external \".\" \"python:http.*\" \"stdlib\")(bind \"src\" \"X\" \"a\")"
+val () = assert (Resolution.external cfg "foo" "python" "http.server" = SOME "stdlib")
+val () = assert (Resolution.external cfg "foo" "python" "httpx" = NONE)
+val () = assert (Resolution.lookup cfg "bind" "src2/foo" "X" = NONE)
+val () = invalid (fn () => resolution "(map \".\" \"key\" \"../foo\")")
+val () = invalid (fn () => resolution "(bind \".\" \"k\" \"a\")(bind \".\" \"k\" \"b\")")
+
+val profileDoc = parse "(resolution (format 1)(profile \"bios\" (bind \".\" \"BOOT\" \"bios\")))"
+val () = invalid (fn () => Profile.select (SOME profileDoc) (SOME "missing"))
+val () = assert (Resolution.lookup (Profile.select (SOME profileDoc) (SOME "bios"))
+                  "bind" "Makefile" "BOOT" = SOME "bios")
+fun conditional "if" = Profile.Enter NONE | conditional "else" = Profile.Otherwise
+  | conditional "end" = Profile.Leave | conditional _ = Profile.Source
+val () = assert (map #2 (Profile.filter conditional (Scan.lines ("test","if\na\nelse\nb\nend"))) = ["a","b"])
+val env = {owners=own,files=tree,cfg=resolution "(external \".\" \"c:input.txt\" \"system\")"}
+val () = case #dest (Reference.resolve env pos "c" "header" "input.txt" ["input.txt"]) of
+  Reference.Local _ => () | _ => raise Fail "external shadowed local"
+
+val snap = Collect.snapshot {owners=Owners.merge (outputs,owners "(own \"app\" \"a\")"),files=inputs,cfg=[]} ["rust"] "git-index" NONE Paths.empty
+val replay = Snapshot.read p (parse (Snapshot.render snap))
+val () = assert (#coverage replay = #coverage snap andalso #evidence snap = #evidence replay)
+val () = assert (Snapshot.render replay = Snapshot.render snap)
+val () = invalid (fn () => Snapshot.read p (parse "(observations (format 2))"))
+
+val makeEnv = {owners=own,files=tree,cfg=[]}
+fun makeRefs s = MakeScan.scan makeEnv ("Makefile",s)
+val () = assert (length (makeRefs "name = input\ninclude $(name).txt\nx: input.txt") = 2)
+val () = assert (length (makeRefs "f = $(1).txt\ninclude $(call f,input)") = 1)
+val () = invalid (fn () => makeRefs "x=$(x)\ninclude $(x)")
+val () = invalid (fn () => makeRefs "include $(shell touch marker)")
+
+val cFiles = Inventory.add (Inventory.add tree "a/one.h" (SOME "")) "b/one.h" (SOME "")
+val cEnv = {owners=own,files=cFiles,cfg=resolution "(search \".\" \"c\" \"b\")(search \".\" \"c\" \"a\")"}
+val () = case Headers.scan cEnv ("x.c","/* #include \"no\" */\n# include <one.h>") of
+  [{dest=Reference.Local "b/one.h",...}] => () | _ => raise Fail "include order"
+val () = invalid (fn () => Headers.scan cEnv ("x.c","#include <unknown.h>"))
+val () = assert (length (Headers.scan cEnv ("a/x.c","#include \"one.h\""))=1)
+
+val database = Database.decode "/repo" (Relative.loc "commands") (JSON.ARRAY
+  (map (fn arg => JSON.OBJECT [("file",JSON.STRING "x.c"),("directory",JSON.STRING "/repo"),
+    ("command",JSON.STRING arg)]) ["cc -Ia","cc -I b","cc -I'a'"]))
+val () = assert (length (Headers.collect cEnv (valOf (Paths.find (database,"x.c")))
+  ("x.c","#include <one.h>"))=2)
+val () = invalid (fn () => Database.tokenize (Relative.loc "commands") "cc $(touch marker)")
+
+fun nixRefs s = NixScan.scan makeEnv ("default.nix",s)
+val () = assert (length (nixRefs "let src = ./.; in builtins.readFile (src + \"/input.txt\")")=2)
+val () = assert (null (nixRefs "# import ./bad\nx = ''echo ./bad'';"))
+val () = invalid (fn () => nixRefs "import ./missing")
+val () = assert (length (Native.scan "asm" makeEnv ("x.S",".incbin \"input.txt\", 4"))=1)
+val () = assert (length (Native.scan "linker" makeEnv ("x.ld","GROUP(input.txt input.txt)"))=2)
+val () = invalid (fn () => Native.scan "linker" makeEnv ("build.rs","println!(\"cargo:rerun-if-changed={}\")"))
+
+fun shellRefs s = ShellScan.scan makeEnv ("x.sh",s)
+val () = assert (length (shellRefs "src=.\nsource \"$src/input.txt\"\ncat input.txt")=2)
+val () = assert (length (shellRefs ". \"$(dirname \"$0\")/input.txt\"")=1)
+val () = invalid (fn () => shellRefs "source $unknown/path")
+
+val pyEnv = {owners=own,files=Inventory.add tree "pkg/m.py" (SOME ""),cfg=[]}
+fun pyRefs s = PythonScan.scan pyEnv ("pkg/main.py",s)
+val () = assert (length (pyRefs "from . import m\nimport m\nimportlib.import_module('m')")=3)
+val () = assert (length (pyRefs "'''ignore\nimport bad\n'''\nopen('input.txt')")=1)
+val () = invalid (fn () => pyRefs "import unknown")
+val () = assert (null (shellRefs "cat > out <<'END'\nsource missing\nEND"))
+val () = assert (length (MakeScan.scan pyEnv ("Makefile","DIR := pkg\n\tpython3 $(DIR)/m.py"))=1)
+val () = assert (null (makeRefs "target: export FLAG := $(ARG)"))
+val () = assert (length (PythonScan.scan
+  {owners=own,files=tree,cfg=resolution "(input \".\" \"python:root\" \"input.txt\")"}
+  ("a.py","(Path('root') / item).read_text()"))=1)
+val () = assert (length (makeRefs "key=x\nfile_x=input.txt\ninclude $(file_$(key))")=1)
+val () = invalid (fn () => pyRefs "open('/etc/passwd')")
+val () = assert (length (MakeScan.scan pyEnv ("Makefile","\tPOST=\"pkg/m.py --run\" cmd"))=1)
+val () = assert (length (nixRefs "''echo ''${HOME}'';\nimport ./input.txt")=1)
+val () = invalid (fn () => nixRefs "/*")
+val () = assert (map (#line o #site) (MakeScan.scan pyEnv
+  ("Makefile","\tpython3 pkg/m.py && \\\n\tpython3 pkg/m.py")) = [1,2])
+val () = assert (length (Headers.traverse makeEnv database [])=0)
+val nestedC = Inventory.add cFiles "common.h" (SOME "#include <one.h>")
+val () = assert (length (Headers.traverse {owners=own,files=nestedC,cfg=[]} database
+  [("common.h","#include <one.h>"),("x.c","#include \"common.h\"")])=4)

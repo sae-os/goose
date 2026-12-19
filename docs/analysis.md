@@ -111,3 +111,7 @@ return 4. On a failed output stream, discard any partial output.
 Run `make bench-analysis` inside the development shell to time stats,
 impact and identical-input diffs on synthetic binary dependency trees.
 Measurements include parsing and JSON export. Timings depend on graph shape.
+
+Compare [collection provenance](collection.md#snapshot-compatibility)
+before enforcing regressions. JSON diffs include coverageCompatible and
+coverageOverride separately from policy compatibility.

@@ -41,3 +41,11 @@ bench-analysis: build build/analysis
 build/analysis: bench/analysis.sml
 	mkdir -p build
 	mlton -output $@ $<
+
+.PHONY: bench-collectors
+bench-collectors: build build/mixed
+	@sh bench/mixed.sh
+
+build/mixed: bench/mixed.sml
+	mkdir -p build
+	mlton -output $@ $<

@@ -1,4 +1,5 @@
 signature GIT = sig
+  val scan : string list -> string -> Inventory.t
   val snapshot : string -> Inventory.t
 end
 
@@ -50,7 +51,7 @@ structure Git :> GIT = struct
         in next (s,(file,oid)::acc) end
     in next (Substring.full text,[]) end
 
-  fun snapshot root =
+  fun scan langs root =
     let
       val entries = withGit root ["ls-files","--stage","--debug","-z","--","."]
                     (fn (ins,_) => index (TextIO.inputAll ins))
@@ -66,7 +67,8 @@ structure Git :> GIT = struct
                     then data else fail "incomplete Git blob" end
              | _ => fail ("unavailable Git blob " ^ oid))
           fun add ((file,oid),acc) =
-            Inventory.add acc file (if Inventory.relevant file then SOME (blob oid) else NONE)
+            Inventory.add acc file (if Language.relevant langs file then SOME (blob oid) else NONE)
         in List.foldl add Inventory.empty entries end
     in withGit root ["cat-file","--batch"] read end
+  val snapshot = scan Language.all
 end

@@ -39,4 +39,9 @@ local
     in each check end
 in
   val () = List.app (fn _ => trial ()) (List.tabulate (100,fn x => x))
+  val () = List.app (fn _ =>
+    let val text = String.implode (List.tabulate (random 128,fn _ => Char.chr (32 + random 95)))
+        fun attempt f = (ignore (f text) handle Core.Invalid _ => ())
+    in List.app attempt [makeRefs,pyRefs,shellRefs,nixRefs,fn s => Headers.scan cEnv ("test.c",s)] end)
+    (List.tabulate (500,fn i => i))
 end

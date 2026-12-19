@@ -7,7 +7,7 @@ dash need a `./` prefix.
 
 ## Documents
 
-Each UTF-8 file contains one list with a leading `(format 1)` declaration.
+Each UTF-8 file contains one list. Policies and legacy observations use `(format 1)`. Current observations use [format 2](collection.md#snapshot-compatibility).
 Whitespace and semicolon line comments separate forms. Double-quoted strings
 support escaped quotes and backslashes only. Nesting is limited to 128 lists.
 Identifiers start with a lowercase ASCII letter followed by lowercase ASCII

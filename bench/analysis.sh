@@ -8,7 +8,7 @@ for n in 100 1000 10000; do
         case "$cmd" in
             stats) set -- stats --observations "$base/obs" ;;
             impact) set -- impact n0 --observations "$base/obs" ;;
-            diff) set -- diff "$base/obs" "$base/obs" --fail-on-regression ;;
+            diff) set -- diff "$base/obs" "$base/obs" --fail-on-regression --dangerously-enforce-across-different-coverage ;;
         esac
         env time -f '%e\t%M' -o "$base/time" build/goose "$@" \
             --policy "$base/policy" --json > "$base/out"

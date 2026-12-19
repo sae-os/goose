@@ -1,0 +1,56 @@
+structure Snapshot = struct
+  open Sexp Reference
+  type t = {coverage:string list option,edges:Core.observation list,evidence:string list}
+  (* Stable non-security comparison key. Never include raw variable values. *)
+  fun fingerprint s =
+    Word64.toString (CharVector.foldl (fn (c,w) =>
+      Word64.* (Word64.xorb (w,Word64.fromInt (Char.ord c)),0wx100000001B3))
+      0wxCBF29CE484222325 s)
+  fun provenance ({cfg,owners,...}:env) langs mode profile contexts =
+    [mode,String.concatWith "," (map (fn s => s ^ "@1") langs),getOpt (profile,""),
+     fingerprint (frame (Owners.declarations owners)),
+     fingerprint (frame (Resolution.settings cfg)),fingerprint (frame contexts)]
+  fun evidence ({site,kind,dest,context}:Reference.t) =
+    let val target = case dest of
+          Local path => ["local",path]
+        | Directory path => ["directory",path]
+        | External (owner,k) => ["external",owner,k]
+        | Generated (owner,k) => ["generated",owner,k]
+    in frame (Core.display site::kind::context::target) end
+  fun make env coverage refs : t =
+    let
+        fun add (r:Reference.t,(seen,out)) =
+          if #context r = "" then (seen,r::out) else
+          let val key = evidence {site= #site r,kind= #kind r,dest= #dest r,context=""}
+          in if Paths.inDomain (seen,key) then (seen,out)
+             else (Paths.insert (seen,key,()),r::out) end
+        val (_,out) = List.foldl add (Paths.empty,[]) refs
+    in {coverage=SOME coverage,edges=List.mapPartial (observation env) (rev out),
+        evidence=map evidence refs} end
+  fun quoted (p,Quoted s) = s | quoted (p,_) = bad p "expected quoted metadata"
+  fun read pol (p,Form ((_,Atom "observations")::
+                 (q,Form [(_,Atom "format"),(_,Atom "2")])::
+                 (_,Form ((_,Atom "provenance")::fields))::
+                 (_,Form ((_,Atom "evidence")::details))::items)) =
+        let val meta = map quoted fields
+            val () = case meta of
+              [mode,langs,_,a,b,c] =>
+                if Language.member ["git-index","filesystem"] mode andalso
+                   List.all (fn x => size x > 0) [langs,a,b,c] then ()
+                else bad p "invalid provenance"
+            | _ => bad p "missing provenance fields"
+            val v1 = (q,Form [(q,Atom "format"),(q,Atom "1")])
+        in {coverage=SOME meta,edges=Policy.observations pol (p,Form ((p,Atom "observations")::v1::items)),
+            evidence=map quoted details} end
+    | read pol tree = {coverage=NONE,edges=Policy.observations pol tree,evidence=[]}
+
+  fun render ({coverage,edges,evidence}:t) =
+    let fun strings xs = String.concatWith " " (map Report.quote xs)
+        fun line ({edge=(a,b,k),site={file,line,column},...}:Core.observation) =
+          "  (edge " ^ strings [Core.name a,Core.name b] ^ " " ^ Core.name k ^ " " ^
+          Report.quote file ^ " " ^ Int.toString line ^ " " ^ Int.toString column ^ ")\n"
+        val head = case coverage of NONE => "(observations (format 1)\n"
+          | SOME values => "(observations (format 2)\n  (provenance " ^ strings values ^
+              ")\n  (evidence " ^ strings evidence ^ ")\n"
+    in head ^ String.concat (map line edges) ^ ")\n" end
+end

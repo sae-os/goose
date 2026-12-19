@@ -1,6 +1,6 @@
 # Collecting dependencies
 
-`goose collect --root DIR --owners FILE` sends a format 1 observation
+`goose collect --root DIR --owners FILE` sends a format 2 observation
 document to stdout. Pass `--policy FILE` instead or alongside the map to
 use inline declarations and verify component names. Collection does not
 evaluate permissions. Redirect stdout to a **new** file outside the tree.
@@ -9,7 +9,7 @@ A shell truncates an existing destination even if collection fails.
 `goose check --root DIR --policy FILE [--owners FILE] [--json]` collects
 and evaluates in memory. It returns the same findings as checking the
 export against the same policy. Use `--observations` instead of `--root`
-to replay. JSON is available for checking and validation only.
+to replay. Use --json for checks and analysis. Collection writes S-expressions.
 
 ## Snapshot
 
@@ -85,3 +85,86 @@ Run `make bench` inside `nix develop`. It generates temporary filesystem
 fixtures of 100 through 100,000 Rust files, verifies one data edge per file
 and reports wall seconds and peak KiB from GNU time. It excludes generation
 from measured time. No CI thresholds or external repositories are involved.
+
+## Selecting collectors
+
+All live commands select all nine collectors by default. For a narrower
+baseline, pass a comma-separated list. Live options also apply to the
+right side of a saved-versus-live diff.
+
+```sh
+goose collect --root examples/source --owners examples/owners.sexp --collectors cargo,rust
+goose check --root examples/source --policy examples/live.sexp --owners examples/owners.sexp --config examples/resolution.sexp --profile bios
+```
+
+| Collector | Recognized forms |
+| --- | --- |
+| cargo, rust | Package and source references described above |
+| make | Includes, file-like prerequisites, script paths, simple conditionals, assignments, bounded calls, addprefix, addsuffix, strip, abspath and subst |
+| c | C and C++ includes, including preprocessed assembly |
+| nix | Relative paths, imports, builtins.readFile, simple bindings, interpolation and path addition |
+| linker | INCLUDE, GROUP, INPUT, Cargo config link-arg=-T and build.rs rerun-if-changed |
+| asm | .include, %include, include, .incbin and incbin |
+| shell | Dot and source, local scripts, simple assignments, dirname of $0, cat, head, tail and wc |
+| python | Import and from, relative imports, simple importlib and runpy calls, with_name, literal file reads and subprocess script paths |
+
+These scanners never run the scanned build or consult installed libraries.
+They recognize a static subset. Make fragments have file-local variables.
+Pass shared variables explicitly. Unknown conditions retain references in
+both arms. A selected profile can narrow simple Make and C conditions.
+Assignments across branches, multiline expressions, shell pipelines,
+computed imports and arbitrary macros may still be missed or overcounted.
+For recognized unresolved references, supply a declaration or correct the
+source. Inspect the evidence before using results to move code.
+
+## Resolution
+
+Use [the example](../examples/resolution.sexp) with --config. Each rule
+has a root-relative file or directory scope, a key and a value. Use "."
+for the whole tree. Keys and values are quoted strings.
+
+- bind supplies a variable value. More specific scopes win. A named profile
+  appends its rules when selected with --profile.
+- search adds ordered roots for c, python, linker or asm.
+- map redirects an unresolved collector:key to one indexed file.
+- generated assigns an artifact to a component. Its edge is checked normally.
+- external identifies an external provider without creating a local edge.
+  A final .* or /* matches a namespace. Declare the parent separately.
+- input enumerates additional concrete files for linker build declarations
+  or Python Path reads over a computed set. Repeat the rule per file.
+
+For example, (map "scripts" "shell:$tool" "tools/setup.sh") supplies a
+concrete input. Local candidates take priority. Conflicting fallback
+providers fail. Directory evidence records the directory without adding
+dependencies on every descendant.
+
+### Compilation databases
+
+Pass --compile-commands FILE with the c collector. Provide a JSON array
+of entries with directory, file and arguments or command. Relative
+directories start at the scan root. Absolute paths must fall inside it.
+Use arguments for complex quoting. The restricted command reader rejects
+shell expressions. Search quoted siblings first, then -iquote for quoted
+includes, -I, configured roots and -isystem. Distinct search contexts flow
+through nested includes. Duplicate contexts collapse. Multiple contexts
+resolving the same include to the same file retain separate evidence and
+one policy site. Compiler defaults and preprocessing flags are not inferred.
+
+## Snapshot compatibility
+
+Format 2 carries provenance, length-prefixed evidence strings and the
+existing edge forms. Provenance records inventory mode, versioned collector
+selection, profile and stable comparison keys for ownership, resolution
+and compilation search contexts. These keys are for comparisons only.
+The evidence fields record site, kind, context and destination category
+followed by target details. External and directory entries have no edge.
+Replay uses the edges. Keep the original configuration to repeat collection.
+
+Format 1 has unknown coverage. An informational diff warns on unknown or
+different coverage. Enforcement returns 2 unless explicitly overridden
+with --dangerously-enforce-across-different-coverage. A policy mismatch
+requires its own override. Both overrides require --fail-on-regression.
+Review the coverage change before interpreting new findings.
+
+Run `make bench-collectors` for an eight-language synthetic tree at the
+same four sizes as `make bench`. Each source has one expected data edge.

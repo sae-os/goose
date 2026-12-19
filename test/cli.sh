@@ -146,3 +146,56 @@ set -- --policy examples/policy.sexp --observations examples/observations.sexp
 ./build/goose explain kernel elf "$@" --alternatives --limit 10 | grep -q 'path: kernel -> elf'
 ./build/goose diff examples/observations.sexp examples/forbidden.sexp --policy examples/policy.sexp |
     grep -q 'regression: true'
+
+./build/goose collect --root examples/source --owners examples/owners.sexp --collectors rust > build/subset
+grep -q 'format 2' build/subset
+set -- diff "$o" build/subset --policy examples/live.sexp --json
+./build/goose "$@" > build/report 2>build/warn
+grep -q '"coverageCompatible":false' build/report
+status=0
+./build/goose "$@" --fail-on-regression > build/report || status=$?
+test "$status" = 2
+grep -q E152 build/report
+./build/goose "$@" --fail-on-regression --dangerously-enforce-across-different-coverage > build/report 2>build/warn
+grep -q '"coverageOverride":true' build/report
+grep -q DANGER build/warn
+
+# Both enforcement guards are independent.
+sed '/(allow /c\  )' examples/live.sexp > "$p"
+set -- diff "$o" build/subset --before-policy examples/live.sexp --after-policy "$p" --fail-on-regression
+for flag in --dangerously-enforce-across-different-policies --dangerously-enforce-across-different-coverage; do
+    status=0
+    ./build/goose "$@" "$flag" > build/report 2>build/warn || status=$?
+    test "$status" = 2
+done
+status=0
+./build/goose "$@" --dangerously-enforce-across-different-policies \
+  --dangerously-enforce-across-different-coverage > build/report 2>build/warn || status=$?
+test "$status" = 1
+test "$(grep -c DANGER build/warn)" = 2
+
+base=$(mktemp -d)
+trap 'rm -rf "$base"' EXIT
+mkdir -p "$base/src/a" "$base/src/b"
+printf '(owners (format 1) (own "." "app") (own "a" "aa") (own "b" "bb"))\n' > "$base/owners"
+printf '#include <demo.h>\n' > "$base/src/main.c"
+touch "$base/src/a/demo.h" "$base/src/b/demo.h"
+a='{"file":"main.c","directory":".","arguments":["cc","-Ia","-Ib"]}'
+b='{"file":"main.c","directory":".","command":"cc -I b -I a"}'
+set -- collect --root "$base/src" --owners "$base/owners" --compile-commands "$base/db"
+printf '[%s,%s,%s]' "$a" "$b" "$a" > "$base/db"
+./build/goose "$@" > "$base/first"
+printf '[%s,%s]' "$b" "$a" > "$base/db"
+./build/goose "$@" > "$base/second"
+cmp "$base/first" "$base/second"
+test "$(grep -c '^  (edge ' "$base/first")" = 2
+grep -q 'c-include "main.c" 1 11' "$base/first"
+printf 'include $(shell touch %s/marker)\n' "$base" > "$base/src/Makefile"
+status=0
+./build/goose "$@" > "$base/out" 2>"$base/err" || status=$?
+test "$status" = 2 && test ! -s "$base/out" && test ! -e "$base/marker" || exit 1
+printf 'malformed' > "$base/db"
+status=0
+./build/goose "$@" > "$base/out" 2>"$base/err" || status=$?
+test "$status" = 2
+grep -q 'malformed compilation database' "$base/err"

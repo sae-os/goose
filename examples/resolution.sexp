@@ -1,0 +1,7 @@
+(resolution (format 1)
+  (bind "." "SDK" "sdk")
+  (search "." "c" "sdk/include")
+  (generated "." "c:protocol.h" "library")
+  (external "." "c:stdio.h" "system")
+  (external "." "python:http.*" "stdlib")
+  (profile "bios" (bind "." "BOOT" "bios")))

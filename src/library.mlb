@@ -20,6 +20,8 @@ resolution.sml
 profile.sml
 reference.sml
 snapshot.sml
+syntax.sml
+make.sml
 collect.sml
 routes.sml
 analysis.sml

@@ -235,3 +235,10 @@ val replay = Snapshot.read p (parse (Snapshot.render snap))
 val () = assert (#coverage replay = #coverage snap andalso #evidence snap = #evidence replay)
 val () = assert (Snapshot.render replay = Snapshot.render snap)
 val () = invalid (fn () => Snapshot.read p (parse "(observations (format 2))"))
+
+val makeEnv = {owners=own,files=tree,cfg=[]}
+fun makeRefs s = MakeScan.scan makeEnv ("Makefile",s)
+val () = assert (length (makeRefs "name = input\ninclude $(name).txt\nx: input.txt") = 2)
+val () = assert (length (makeRefs "f = $(1).txt\ninclude $(call f,input)") = 1)
+val () = invalid (fn () => makeRefs "x=$(x)\ninclude $(x)")
+val () = invalid (fn () => makeRefs "include $(shell touch marker)")

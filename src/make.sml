@@ -1,0 +1,84 @@
+structure MakeScan = struct
+  open Scan Syntax
+  fun scan env (input as (file,_)) =
+    let val root = getOpt (binding env file "CURDIR",".")
+        val defs = ref Paths.empty
+        fun condition s =
+          let val (opn,rest) = first #" " (trim s)
+              val (a,b) = first #"," (unparen (trim rest))
+              val key = unparen (drop 1 (trim a))
+              fun test x = if opn="ifeq" then x=trim b else x<>trim b
+          in case opn of
+               "else" => Profile.Otherwise
+             | "endif" => Profile.Leave
+             | "ifdef" => Profile.Enter (Option.map (fn x => x<>"") (binding env file (trim rest)))
+             | "ifndef" => Profile.Enter (Option.map (fn x => x="") (binding env file (trim rest)))
+             | _ => if opn="ifeq" orelse opn="ifneq"
+                    then Profile.Enter (Option.map test (binding env file key)) else Profile.Source end
+
+        fun expand p depth args s =
+          if depth > 24 orelse size s > 65536 then bad p "Make expansion limit"
+          else
+            let fun sub x = expand p (depth+1) args x
+                fun lookup name =
+                  case List.find (fn (k,_) => k=name) args of SOME (_,v) => v
+                  | NONE => (case binding env file name of SOME v => v
+                    | NONE => case Paths.find (!defs,name) of
+                        SOME v => sub v | NONE => bad p ("bind Make variable " ^ name))
+                fun evaluate expr =
+                  let val (f,x) = first #" " expr
+                      val (a,b) = first #"," x
+                      fun affix opn = String.concatWith " " (map (opn (sub a)) (words (sub b)))
+                  in case f of
+                    "addprefix" => affix (fn pre => fn v => pre ^ v)
+                  | "addsuffix" => affix (fn suf => fn v => v ^ suf)
+                  | "strip" => trim (sub x)
+                  | "abspath" => Relative.resolve p root (sub x)
+                  | "subst" => let val (to,body) = first #"," b
+                                   val from = sub a
+                               in if from="" then bad p "empty substitution"
+                                  else replace from (sub to) (sub body) end
+                  | "call" =>
+                      let val vals = map sub (String.fields (fn c => c = #",") b)
+                          val params = ListPair.zip (List.tabulate (length vals,fn i => Int.toString (i+1)),vals)
+                      in expand p (depth+1) (params @ args) ("$(" ^ a ^ ")") end
+                  | _ => lookup expr end
+                fun close i level =
+                  if i >= size s then bad p "unclosed Make expression"
+                  else case String.sub (s,i) of
+                    #"(" => close (i+1) (level+1)
+                  | #")" => if level=1 then i else close (i+1) (level-1)
+                  | _ => close (i+1) level
+            in case find "$(" s of NONE => s
+             | SOME n => let val last = close (n+2) 1
+                              val v = evaluate (String.substring (s,n+2,last-n-2))
+                          in sub (take n s ^ v ^ drop (last+1) s) end end
+
+        fun row (p,raw) =
+          let val line = trim (#1 (first #"#" raw))
+              fun emit k s = plain env (at p raw s) "make" k root s
+              fun files s = words (expand p 0 [] s)
+              fun prereq s = String.isSubstring "/" s orelse String.isSubstring "." s
+              fun recipe s = map (emit "make-recipe") (List.filter localScript (fileTokens s))
+              val (lhs,rhs) = first #"=" line
+              val name = trim (if ends [":","?","+"] lhs then take (size lhs-1) lhs else lhs)
+          in case words line of [] => []
+           | cmd::rest =>
+             if starts ["\t"] raw then recipe (drop (if starts ["@","-"] line then 1 else 0) line)
+             else if Language.member ["include","-include","sinclude"] cmd then
+               map (emit "make-include") (files (String.concatWith " " rest))
+             else if String.isSubstring "=" line andalso length (words name)=1
+                      andalso not (String.isSubstring ":" name) then
+               let val old = Paths.find (!defs,name)
+                   val v = if ends ["?"] lhs then getOpt (old,trim rhs)
+                           else if ends ["+"] lhs then getOpt (old,"") ^ " " ^ trim rhs else trim rhs
+               in defs := Paths.insert (!defs,name,v); [] end
+             else if String.isSubstring ":" line andalso not (starts [".PHONY","$("] line) then
+               let val (deps,cmd) = first #";" (#2 (first #":" line))
+                   fun dep x = if prereq x orelse starts ["$("] x then
+                       map (emit "make-prerequisite") (List.filter prereq (files x)) else []
+               in flat dep (words deps) @ recipe cmd end
+             else []
+          end
+    in flat row (Profile.filter condition (continuations (lines input))) end
+end

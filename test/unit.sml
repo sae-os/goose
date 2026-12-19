@@ -42,3 +42,25 @@ val () = List.app (fn s => invalid (fn () => observe p s))
   ["(waive x)", "(edge \"a\" \"c\" cargo \"x\" 1 1)",
    "(edge \"a\" \"b\" cargo \"x\" 1 999999999999999999999999999999)"]
 val () = invalid (fn () => Policy.decode (parse "(policy (format 2))"))
+
+fun check rules input =
+  let val cfg = policy rules in Engine.check cfg (observe cfg input) end
+val reverseEdge = "(edge \"b\" \"a\" cargo \"b/file\" 1 1)"
+val both = sample ^ reverseEdge
+fun codes fs = map (#code o Engine.describe) fs
+val () = List.app (fn (mode,expected) =>
+  let val setting = "(cycles " ^ mode ^ ")"
+      val legal = check (ab ^ ba ^ setting) both
+      val illegal = check (ab ^ setting) both
+  in assert (codes legal = expected);
+     assert (List.exists Engine.error legal = (mode = "error"));
+     assert (codes illegal = "E201" :: expected andalso List.exists Engine.error illegal)
+  end) [("error",["E202"]),("warning",["W202"]),("off",[])]
+val () = assert (codes (check (ab ^ ba) both) = ["E202"])
+val () = assert (codes (check "" (sample ^ sample)) = ["E201"])
+val () = assert (null (check "" "(edge \"a\" \"a\" source-import \"x\" 1 1)"))
+val wrong = "(edge \"a\" \"b\" source-import \"src/x\" 9 2)"
+val other = "(edge \"a\" \"b\" source-import \"src/y\" 9 2)"
+val () = assert (codes (check ab (wrong ^ other)) = ["E201","E201"])
+val () = assert (map Engine.describe (check ab (wrong ^ other)) =
+                 map Engine.describe (check ab (other ^ wrong)))

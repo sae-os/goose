@@ -134,3 +134,73 @@ val () = assert (map #2 (Cargo.scan [
   ("consumer/Cargo.toml","[dependencies.demo]\nworkspace=true")]) = ["lib/Cargo.toml"])
 val () = invalid (fn () => Cargo.scan [
   ("Cargo.toml","[workspace.dependencies.demo]\npath='a'\npath='b'")])
+
+val graph = Graph.build ["a","b","c","d"] (map link [("a","b"),("b","a"),("a","c"),("c","b")])
+val () = assert (Graph.outgoing graph "a" = ["b","c"])
+val () = assert (Graph.incoming graph "b" = ["a","c"])
+val () = assert (List.exists (fn xs => xs = ["a","b","c"]) (Graph.groups graph))
+val () = assert (List.exists (fn xs => xs = ["d"]) (Graph.groups graph))
+val () = assert (Policy.components p = ["a","b"])
+
+val () = assert (Routes.shortest graph "a" "b" = SOME ["a","b"])
+val () = assert (Routes.shortest graph "d" "a" = NONE)
+val () = assert (Routes.impact graph "b" = [("a",1),("c",1)])
+val () = assert (Routes.alternatives graph "a" "b" NONE =
+  ([["a","b"],["a","c","b"]],false))
+fun paths n =
+  let val names = List.tabulate (n,fn i => "v" ^ Int.toString i)
+      val g = Graph.build ("a"::"b"::names)
+        (List.concat (map (fn v => map link [("a",v),(v,"b")]) names))
+      val (routes,cut) = Routes.alternatives g "a" "b" (SOME 100)
+  in assert (length routes = Int.min (n,100) andalso cut = (n > 100)) end
+val () = List.app paths [99,100,101]
+
+val summary = Analysis.build p (observe p (both ^ sample ^ wrong))
+val () = assert (#raw summary = 4 andalso #unique summary = 3 andalso length (#edges summary) = 3)
+val layered = Graph.build ["a","b","c","d","e"] (map link [("a","b"),("b","c"),("c","b"),("c","d")])
+val ms = Analysis.metrics layered
+fun metric v k = #2 (valOf (List.find (fn (name,_) => name = k) (valOf (Paths.find (ms,v)))))
+val () = assert (metric "a" "depth" = (2,1) andalso metric "c" "depth" = (1,1))
+val () = assert (metric "e" "instability" = (0,0))
+val () = assert (metric "b" "transitive-dependencies" = (2,1))
+val () = assert (Analysis.increased ((1,3),(1,2)) andalso not (Analysis.increased ((0,0),(1,1))))
+
+val () = assert (Policy.settings p = Policy.settings (policy ("(metric depth error)" ^ ab)))
+val () = assert (Policy.metric (policy "(metric fan-in info)") "fan-in" = "info")
+val () = assert (Policy.settings (policy "(own \"x\" \"a\")") =
+                 Policy.settings (policy "(own \"./x\" \"a\")"))
+val () = assert (Policy.settings (policy "(own \"x\" \"b\")") <>
+                 Policy.settings (policy "(own \"x\" \"a\")"))
+val () = List.app (fn s => invalid (fn () => policy s))
+  ["(metric depth warning)(metric depth error)","(metric unknown info)","(metric depth off)"]
+
+val () = assert (String.isSubstring "color=red" (Export.graph "dot" summary))
+val () = assert (String.isSubstring "flowchart LR" (Export.graph "mermaid" summary))
+val () = assert (String.isSubstring "source-import x1 forbidden" (Export.graph "text" summary))
+val () = assert (Export.graph "json" summary =
+  Export.graph "json" (Analysis.build p (rev (observe p (both ^ sample ^ wrong)))))
+val () = assert (Result.encode (Result.Text "a\"\\b") = "\"a\\\"\\\\b\"")
+
+fun analyzed rules s =
+  let val pol = policy rules in Analysis.build pol (observe pol s) end
+val oldGraph = analyzed "" sample
+val moved = analyzed "" "(edge \"a\" \"b\" cargo \"src/x\" 42 3)"
+val () = assert (null (Diff.structural false oldGraph moved))
+val () = assert (length (Diff.structural true oldGraph moved) = 4)
+val () = assert (null (Diff.structural true summary summary))
+val () = assert (List.exists (fn c => #category c = "forbidden" andalso #cause c = "policy")
+                      (Diff.structural false oldGraph (analyzed ab sample)))
+val () = assert (List.exists (fn c => #category c = "relationship")
+                      (Diff.structural false oldGraph (analyzed "" wrong)))
+
+fun fails a b = Regression.fails (Regression.compare false a b)
+val () = assert (not (fails summary summary))
+val () = assert (fails (analyzed ab sample) oldGraph)
+val () = assert (not (fails oldGraph (analyzed ab sample)))
+val () = assert (fails (analyzed (ab ^ ba ^ "(cycles warning)") both) (analyzed (ab ^ ba) both))
+val () = assert (not (fails oldGraph moved))
+val () = assert (Regression.fails (Regression.compare true oldGraph moved))
+fun loss mode =
+  let val rules = ab ^ ba ^ "(metric instability " ^ mode ^ ")(metric depth info)"
+  in fails (analyzed rules both) (analyzed rules sample) end
+val () = assert (loss "error" andalso not (loss "warning") andalso not (loss "info"))

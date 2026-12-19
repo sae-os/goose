@@ -46,3 +46,13 @@ status=0
 test "$status" -eq 2
 test ! -s "$repo/out"
 grep -q 'unmerged entry' "$repo/err"
+
+# Inject a deterministic subprocess failure regardless of installed Git.
+mkdir -p "$repo/bin"
+printf "#!%s\\nexit 23\\n" "$(command -v sh)" > "$repo/bin/git"
+chmod +x "$repo/bin/git"
+status=0
+PATH="$repo/bin" ./build/goose stats --policy examples/live.sexp --root "$repo" \
+    --json > "$repo/out" 2> "$repo/err" || status=$?
+test "$status" -eq 4
+grep -q E301 "$repo/out"

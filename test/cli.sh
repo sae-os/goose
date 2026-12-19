@@ -93,3 +93,56 @@ expect collect "$@"
 want=0 err='' out='Checked 1 observations.
 '
 expect check --root examples/source --owners examples/owners.sexp --policy examples/live.sexp
+
+set -- --policy examples/live.sexp --root examples/source --owners examples/owners.sexp
+./build/goose graph "$@" --format dot | grep -q '"app" -> "library"'
+./build/goose stats "$@" --json | grep -q '"directedPairs":1'
+./build/goose inspect app "$@" --json | grep -q '"fan-out":1'
+./build/goose impact library "$@" --json | grep -q '"distance":1'
+./build/goose explain library app "$@" --json | grep -q '"reachable":false'
+./build/goose explain app library "$@" --alternatives --limit 1 | grep -q 'path: app -> library'
+want=2 out='' err='error[E150]: unknown component missing
+'
+expect inspect missing "$@"
+
+./build/goose collect "$@" > "$o"
+./build/goose diff "$o" "$@" --fail-on-regression --json | grep -q '"changes":\[\]'
+sed '/(allow /c\  )' examples/live.sexp > "$p"
+set -- diff "$o" "$o" --before-policy examples/live.sexp --after-policy "$p"
+./build/goose "$@" --json | grep -q '"regression":true'
+want=2 out='' err='error[E151]: regression enforcement requires equivalent policies
+'
+expect "$@" --fail-on-regression
+status=0
+./build/goose "$@" --fail-on-regression --dangerously-enforce-across-different-policies --json \
+    > build/result 2> build/warning || status=$?
+test "$status" -eq 1
+grep -q 'DANGER:' build/warning
+grep -q '"override":true' build/result
+grep -q '"cause":"policy"' build/result
+
+# A failed write must not look like a policy violation.
+if test -c /dev/full; then
+    status=0
+    ./build/goose stats --policy examples/live.sexp --observations "$o" > /dev/full 2> build/err || status=$?
+    test "$status" -eq 4
+    grep -q E302 build/err
+fi
+status=0
+./build/goose graph --policy examples/live.sexp --observations build/no-input --json \
+    > build/failure || status=$?
+test "$status" -eq 4
+grep -q '"exit":4' build/failure
+./build/goose explain app library --policy examples/live.sexp --observations "$o" |
+    grep -q 'app/main.rs:1:1'
+status=0
+./build/goose graph --format json --policy examples/live.sexp --observations build/no-input \
+    > build/failure || status=$?
+test "$status" -eq 4
+grep -q '"exit":4' build/failure
+
+set -- --policy examples/policy.sexp --observations examples/observations.sexp
+./build/goose impact elf "$@" --json | grep -q '"component":"kernel","distance":1'
+./build/goose explain kernel elf "$@" --alternatives --limit 10 | grep -q 'path: kernel -> elf'
+./build/goose diff examples/observations.sexp examples/forbidden.sexp --policy examples/policy.sexp |
+    grep -q 'regression: true'

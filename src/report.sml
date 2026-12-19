@@ -1,4 +1,5 @@
 signature REPORT = sig
+  val quote : string -> string
   type entry = bool * Core.diagnostic
   val human : entry -> string
   val json : int -> entry list -> string

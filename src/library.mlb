@@ -26,6 +26,7 @@ headers.sml
 $(SML_LIB)/smlnj-lib/JSON/json-lib.mlb
 database.sml
 nix.sml
+native.sml
 collect.sml
 routes.sml
 analysis.sml

@@ -93,3 +93,14 @@ expect collect "$@"
 want=0 err='' out='Checked 1 observations.
 '
 expect check --root examples/source --owners examples/owners.sexp --policy examples/live.sexp
+
+set -- --policy examples/live.sexp --root examples/source --owners examples/owners.sexp
+./build/goose graph "$@" --format dot | grep -q '"app" -> "library"'
+./build/goose stats "$@" --json | grep -q '"directedPairs":1'
+./build/goose inspect app "$@" --json | grep -q '"fan-out":1'
+./build/goose impact library "$@" --json | grep -q '"distance":1'
+./build/goose explain library app "$@" --json | grep -q '"reachable":false'
+./build/goose explain app library "$@" --alternatives --limit 1 | grep -q 'path: app, library'
+want=2 out='' err='error[E150]: unknown component missing
+'
+expect inspect missing "$@"

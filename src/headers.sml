@@ -42,7 +42,7 @@ structure Headers = struct
               val key = if quoted orelse angle then
                           (case find closing (drop 1 tok) of
                              SOME n => take n (drop 1 tok) | NONE => bad p "unterminated header")
-                        else hd (words (clean p tok))
+                        else clean p (trim tok)
               val site = at p line (if String.isSubstring key line then key else raw)
               fun one (ctx as {quote,includeDirs,system}:context) =
                 let val dirs = (if quoted then Relative.dir file::quote else []) @

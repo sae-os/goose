@@ -42,7 +42,7 @@ structure MakeScan = struct
                       let val vals = map sub (String.fields (fn c => c = #",") b)
                           val params = ListPair.zip (List.tabulate (length vals,fn i => Int.toString (i+1)),vals)
                       in expand p (depth+1) (params @ args) ("$(" ^ a ^ ")") end
-                  | _ => lookup expr end
+                  | _ => lookup (sub expr) end
                 fun close i level =
                   if i >= size s then bad p "unclosed Make expression"
                   else case String.sub (s,i) of

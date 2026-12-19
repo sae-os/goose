@@ -281,3 +281,5 @@ val () = assert (null (makeRefs "target: export FLAG := $(ARG)"))
 val () = assert (length (PythonScan.scan
   {owners=own,files=tree,cfg=resolution "(input \".\" \"python:root\" \"input.txt\")"}
   ("a.py","(Path('root') / item).read_text()"))=1)
+val () = assert (length (makeRefs "key=x\nfile_x=input.txt\ninclude $(file_$(key))")=1)
+val () = invalid (fn () => pyRefs "open('/etc/passwd')")

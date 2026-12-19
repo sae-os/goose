@@ -16,7 +16,7 @@ structure Syntax = struct
         else bad p ("missing declared input " ^ value)
       else NONE) cfg
   fun plain env (p:Core.location) lang kind base s =
-    let val candidates = if String.isSubstring "$" s then [] else [Relative.resolve p base s]
+    let val candidates = if starts ["/"] s orelse String.isSubstring "$" s then [] else [Relative.resolve p base s]
     in Reference.resolve env p lang kind s candidates end
   fun unparen s = if starts ["("] s andalso ends [")"] s then take (size s-2) (drop 1 s) else s
   fun localScript s = ends [".py",".sh",".bash"] s andalso not (starts ["/","-"] s)

@@ -256,3 +256,8 @@ val database = Database.decode "/repo" (Relative.loc "commands") (JSON.ARRAY
 val () = assert (length (Headers.collect cEnv (valOf (Paths.find (database,"x.c")))
   ("x.c","#include <one.h>"))=2)
 val () = invalid (fn () => Database.tokenize (Relative.loc "commands") "cc $(touch marker)")
+
+fun nixRefs s = NixScan.scan makeEnv ("default.nix",s)
+val () = assert (length (nixRefs "let src = ./.; in builtins.readFile (src + \"/input.txt\")")=2)
+val () = assert (null (nixRefs "# import ./bad\nx = ''echo ./bad'';"))
+val () = invalid (fn () => nixRefs "import ./missing")

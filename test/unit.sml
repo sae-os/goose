@@ -24,3 +24,21 @@ val edges = map link [("a","b"),("b","c"),("c","a"),("a","b"),("q","q"),
 val () = assert (Graph.cycles edges = [["a","b","c","a"],["x","y","x"]])
 val () = assert (Graph.cycles edges = Graph.cycles (rev edges))
 val () = assert (null (Graph.cycles (map link [("a","b"),("b","c")])))
+
+fun policy extra = Policy.decode (parse ("(policy (format 1) " ^ extra ^
+  " (component \"a\") (component \"b\"))"))
+fun observe p s = Policy.observations p (parse ("(observations (format 1)\n" ^ s ^ ")"))
+val ab = "(allow \"a\" \"b\" cargo)"
+val ba = "(allow \"b\" \"a\" cargo)"
+val p = policy ab
+val sample = "(edge \"a\" \"b\" cargo \"src/x\" 9 2)"
+val obs = hd (observe p sample)
+val () = assert (#line (#input obs) = 2 andalso #line (#site obs) = 9)
+val () = assert (Policy.permits p (#edge obs))
+val () = List.app (fn s => invalid (fn () => policy s))
+  [ab ^ ab, "(component \"a\")", "(exception x)", "(cycles warn)",
+   "(cycles off)(cycles off)", "(allow \"a\" \"c\" cargo)"]
+val () = List.app (fn s => invalid (fn () => observe p s))
+  ["(waive x)", "(edge \"a\" \"c\" cargo \"x\" 1 1)",
+   "(edge \"a\" \"b\" cargo \"x\" 1 999999999999999999999999999999)"]
+val () = invalid (fn () => Policy.decode (parse "(policy (format 2))"))

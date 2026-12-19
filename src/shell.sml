@@ -26,7 +26,7 @@ structure ShellScan = struct
                        andalso not (List.all Char.isDigit (explode x))) args)
                   else if String.isSubstring "=" cmd then
                     let val (k,v) = first #"=" cmd
-                    in if v<>"" andalso not (starts ["$("] v) then
+                    in if v<>"" andalso not (String.isSubstring "$(" v) then
                         vars:=Paths.insert (!vars,k,expand p (strip v)) else ();[] end
                   else []
           fun inputs [] = []

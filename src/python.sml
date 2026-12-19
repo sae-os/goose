@@ -34,7 +34,7 @@ structure PythonScan = struct
                 else if contains "subprocess." then
                   map (readFile ".") (List.filter localScript (String.tokens (Char.contains "\"'") s))
                 else if contains ".read_text(" orelse contains ".read_bytes(" then
-                  map (readFile ".") (List.mapPartial literal ["Path("])
+                  flat (fn x => case declared env (site x) "python-read" ("python:"^x) of [] => [readFile "." x] | refs => refs) (List.mapPartial literal ["Path("])
                 else if contains "open(" andalso not (contains ".open(") andalso
                         not (List.exists contains [", \"w",", 'w",", \"a",", 'a"]) then
                   map (readFile ".") (List.mapPartial literal ["open("])

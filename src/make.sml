@@ -77,7 +77,7 @@ structure MakeScan = struct
                let val (deps,cmd) = first #";" (#2 (first #":" line))
                    fun dep x = if prereq x orelse starts ["$("] x then
                        map (emit "make-prerequisite") (List.filter prereq (files x)) else []
-               in flat dep (words deps) @ recipe cmd end
+               in if String.isSubstring "=" deps then [] else flat dep (words deps) @ recipe cmd end
              else []
           end
     in flat row (Profile.filter condition (continuations (lines input))) end

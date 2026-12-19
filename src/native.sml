@@ -13,7 +13,7 @@ structure Native = struct
                 in Reference.resolve env q lang kind k candidates end
               fun flag key kind base = case find key s of NONE => [] | SOME n =>
                 let val name = #1 (first #"\"" (drop (n+size key) s))
-                in [dep kind base (clean p name)] end
+                in [dep kind base (clean p name)] @ declared env (at p line name) kind (lang^":"^name) end
               val dir = Relative.dir file
           in if starts ["//","#","/*",";"] s then []
              else if OS.Path.file file="build.rs" then flag "rerun-if-changed=" "build-input" dir

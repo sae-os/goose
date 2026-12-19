@@ -277,3 +277,7 @@ val () = assert (length (pyRefs "'''ignore\nimport bad\n'''\nopen('input.txt')")
 val () = invalid (fn () => pyRefs "import unknown")
 val () = assert (null (shellRefs "cat > out <<'END'\nsource missing\nEND"))
 val () = assert (length (MakeScan.scan pyEnv ("Makefile","DIR := pkg\n\tpython3 $(DIR)/m.py"))=1)
+val () = assert (null (makeRefs "target: export FLAG := $(ARG)"))
+val () = assert (length (PythonScan.scan
+  {owners=own,files=tree,cfg=resolution "(input \".\" \"python:root\" \"input.txt\")"}
+  ("a.py","(Path('root') / item).read_text()"))=1)

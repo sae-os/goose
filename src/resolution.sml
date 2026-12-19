@@ -7,10 +7,11 @@ structure Resolution = struct
     let open Sexp
         fun entry (p,Form [(_,Atom tag),(_,Quoted dir),(_,Quoted k),(_,Quoted v)]) =
               let val scope = Relative.root p dir
-                  val () = if Language.member ["bind","external","generated","map","search"] tag
+                  val () = if Language.member ["bind","external","generated","map","input","search"] tag
                            then () else bad p "unknown resolution rule"
                   val value = case tag of
                     "map" => Relative.checked p v
+                  | "input" => Relative.checked p v
                   | "search" => Relative.root p v
                   | "bind" => clean p v
                   | _ => if Option.isSome (Core.id v) then v else bad p "invalid provider"
@@ -18,7 +19,7 @@ structure Resolution = struct
           | entry (p,_) = bad p "expected (rule scope key value)"
         fun add (item,(seen,acc)) =
           let val e as {tag,scope,key,value} = entry item
-              val k = frame [tag,scope,key,if tag="search" then value else ""]
+              val k = frame [tag,scope,key,if tag="search" orelse tag="input" then value else ""]
           in case Paths.find (seen,k) of
              SOME x => if x=value then (seen,acc) else bad (#1 item) "conflicting resolution"
            | NONE => (Paths.insert (seen,k,value),e::acc) end

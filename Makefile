@@ -15,6 +15,7 @@ build/unit: $(wildcard src/* test/*.sml test/*.mlb)
 
 test: build build/unit
 	@./build/unit
+	@sh test/git.sh
 	@sh test/cli.sh
 
 lint:
@@ -24,3 +25,11 @@ check: test lint
 
 clean:
 	rm -rf build
+
+.PHONY: bench
+bench: build build/generate
+	@sh bench/run.sh
+
+build/generate: bench/generate.sml
+	mkdir -p build
+	mlton -output $@ $<

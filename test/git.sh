@@ -1,0 +1,48 @@
+set -eu
+repo=$(mktemp -d)
+trap 'rm -rf "$repo"' EXIT
+export HOME="$repo" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+git init -q "$repo"
+git -C "$repo" config user.email test@example.org
+git -C "$repo" config user.name fixture
+echo committed > "$repo/one.rs"
+git -C "$repo" add one.rs
+git -C "$repo" commit --no-gpg-sign -qm initial
+echo ignored > "$repo/one.rs"
+echo staged > "$repo/two.rs"
+git -C "$repo" add two.rs
+echo edited > "$repo/two.rs"
+echo untracked > "$repo/three.rs"
+GOOSE_FIXTURE="$repo" ./build/unit
+git init -q "$repo/sub"
+echo nested > "$repo/sub/lib.rs"
+git -C "$repo/sub" add lib.rs
+GOOSE_NESTED="$repo" ./build/unit
+git -C "$repo" add -N three.rs
+GOOSE_INTENT="$repo" ./build/unit
+
+# New content exists only in the index. Removing it from the worktree
+# cannot hide an edge, and removing it from the index must remove the edge.
+git -C "$repo" reset -q -- three.rs
+echo 'include_str!("one.rs");' > "$repo/two.rs"
+git -C "$repo" add two.rs
+rm "$repo/two.rs"
+echo '(owners (format 1) (own "." "app") (own "one.rs" "library"))' > "$repo/map"
+set -- collect --root "$repo" --owners "$repo/map"
+cp "$repo/.git/index" "$repo/before"
+./build/goose "$@" > "$repo/out"
+grep -q 'edge "app" "library" data-import "two.rs" 1 1' "$repo/out"
+cmp "$repo/before" "$repo/.git/index"
+git -C "$repo" rm --cached -q two.rs
+./build/goose "$@" > "$repo/out"
+if grep -q '(edge ' "$repo/out"; then exit 1; fi
+
+# Construct an unmerged index without initiating a merge.
+oid=$(git -C "$repo" rev-parse HEAD:one.rs)
+printf '100644 %s 2\tconflict.rs\n100644 %s 3\tconflict.rs\n' "$oid" "$oid" |
+    git -C "$repo" update-index --index-info
+status=0
+./build/goose "$@" > "$repo/out" 2> "$repo/err" || status=$?
+test "$status" -eq 2
+test ! -s "$repo/out"
+grep -q 'unmerged entry' "$repo/err"

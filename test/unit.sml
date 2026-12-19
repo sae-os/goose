@@ -70,3 +70,67 @@ val () = List.app (fn s => invalid (fn () => parse s))
   ["\"\192\128\"", "\"\237\160\128\"", "\"\244\144\128\128\"", "\"\195\""]
 val () = assert (Report.human (false,{code="W",message="warning",at=NONE}) =
                  "warning[W]: warning\n")
+
+fun owners s = Owners.decode (parse ("(owners (format 1) " ^ s ^ ")"))
+val own = Owners.merge (Policy.owners (policy "(own \".\" \"a\")"),
+                        owners "(own \"src\" \"b\")(own \"src/.\" \"b\")")
+val () = assert (Core.name (Owners.owner own pos "src/a") = "b")
+val () = assert (Core.name (Owners.owner own pos "src2/a") = "a")
+val () = invalid (fn () => Owners.merge (own,owners "(own \"src\" \"a\")"))
+val () = invalid (fn () => policy "(own \"src\" \"c\")")
+val () = invalid (fn () => Relative.resolve pos "a" "../../x")
+val () = assert (Relative.resolve pos "a/b" "../x" = "a/x")
+
+val tree = Inventory.filesystem "test/tree" []
+val () = assert (Inventory.has tree "input.txt")
+val () = assert (Inventory.sources tree = [("example.rs","fn main() {}\n")])
+val () = invalid (fn () => Inventory.add tree "example.rs" (SOME ""))
+val () = assert (null (Inventory.sources (Inventory.filesystem "test/tree" ["example.rs"])))
+
+val () = case OS.Process.getEnv "GOOSE_FIXTURE" of
+    NONE => ()
+  | SOME root => assert (Inventory.sources (Git.snapshot root) =
+      [("one.rs","committed\n"),("two.rs","staged\n")])
+
+val () = Option.app (fn r =>
+  assert (Inventory.has (Workspace.inventory r (owners "(repository \"sub\")")) "sub/lib.rs"))
+  (OS.Process.getEnv "GOOSE_NESTED")
+val () = Option.app (fn r => invalid (fn () => Workspace.inventory r Owners.empty))
+  (OS.Process.getEnv "GOOSE_INTENT")
+val () = invalid (fn () => Inventory.mount "." tree tree)
+
+val cargoFiles = [("Cargo.toml","[workspace.dependencies]\nfoo = { path='foo' }"),
+  ("app/Cargo.toml","[lib]\npath='src/lib.rs'\n[dependencies]\nfoo.workspace=true\n" ^
+    "alias={package='bar',features=['a','b'], optional=true,path='../bar'}\n" ^
+    "[target.'cfg(unix)'.dev-dependencies.demo]\npath='../demo'\n[build-dependencies]\nz='1'")]
+val () = assert (map #2 (Cargo.scan cargoFiles) =
+  ["foo/Cargo.toml","bar/Cargo.toml","demo/Cargo.toml"])
+val () = invalid (fn () => Cargo.scan [("Cargo.toml","[dependencies]\nx.workspace=true")])
+val () = invalid (fn () => Cargo.scan [("Cargo.toml","[dependencies]\nx={path=42}")])
+
+fun rust s = Rust.scan ("src/main.rs",s)
+val refs = rust ("/* /*nested*/ include!(x) */ // #[path = \"fake\"]\n" ^
+  "r##\"include!(fake)\"## #[path =\n r#\"a.rs\"#] mod a;\n" ^
+  "include_str!(\"x\"); include!(\"foo.rs\"); include_bytes!(\"data\");")
+val () = assert (map #2 refs = ["source-import","data-import","source-import","data-import"])
+val () = assert (#line (#1 (hd refs)) = 2)
+val () = List.app (fn s => invalid (fn () => rust s))
+  ["include!(input)", "mod m { #[path=\"x\"] mod n; }", "/*", "include_bytes!(env!(\"X\"))"]
+
+val generated = "include_bytes!(concat!(env!(\"OUT_DIR\"),\"/out.bin\"))"
+val pkg = Inventory.add Inventory.empty "app/Cargo.toml" (SOME "[package]\nname='app'")
+val inputs = Inventory.add pkg "app/src/lib.rs" (SOME generated)
+val outputs = owners "(generated \"app\" \"out.bin\" \"b\")"
+val cfg = Owners.merge (outputs,owners "(own \"app\" \"a\")")
+val entries = Collect.run cfg inputs
+val () = assert (codes (Engine.check p entries) = ["E201"])
+val () = assert (length (Policy.observations p (parse (Collect.render entries))) = 1)
+val () = invalid (fn () => Collect.run (owners "(own \"app\" \"a\")") inputs)
+val () = invalid (fn () => Owners.merge (outputs, owners "(generated \"app\" \"out.bin\" \"a\")"))
+val () = invalid (fn () => Collect.run cfg (Inventory.add pkg "app/x.rs" (SOME "include!(\"absent\")")))
+
+val () = assert (map #2 (Cargo.scan [
+  ("Cargo.toml","[workspace.dependencies.demo]\npath='lib'"),
+  ("consumer/Cargo.toml","[dependencies.demo]\nworkspace=true")]) = ["lib/Cargo.toml"])
+val () = invalid (fn () => Cargo.scan [
+  ("Cargo.toml","[workspace.dependencies.demo]\npath='a'\npath='b'")])

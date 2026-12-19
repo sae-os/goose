@@ -16,3 +16,11 @@ fun invalid f = (ignore (f ()); raise Fail "accepted invalid input")
                 handle Core.Invalid _ => ()
 val () = List.app (fn s => invalid (fn () => parse s))
   ["", "(", ")", "() ()", "\"", "\"\\q\"", String.implode (List.tabulate (129,fn _ => #"("))]
+
+fun ident s = valOf (Core.id s)
+fun link (a,b) = (ident a,ident b,ident "cargo")
+val edges = map link [("a","b"),("b","c"),("c","a"),("a","b"),("q","q"),
+                      ("a","x"),("x","y"),("y","x"),("z","w")]
+val () = assert (Graph.cycles edges = [["a","b","c","a"],["x","y","x"]])
+val () = assert (Graph.cycles edges = Graph.cycles (rev edges))
+val () = assert (null (Graph.cycles (map link [("a","b"),("b","c")])))

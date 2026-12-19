@@ -1,2 +1,2 @@
-$(SML_LIB)/basis/basis.mlb
+src/library.mlb
 src/main.sml

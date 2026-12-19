@@ -283,3 +283,4 @@ val () = assert (length (PythonScan.scan
   ("a.py","(Path('root') / item).read_text()"))=1)
 val () = assert (length (makeRefs "key=x\nfile_x=input.txt\ninclude $(file_$(key))")=1)
 val () = invalid (fn () => pyRefs "open('/etc/passwd')")
+val () = assert (length (MakeScan.scan pyEnv ("Makefile","\tPOST=\"pkg/m.py --run\" cmd"))=1)

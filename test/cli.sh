@@ -100,7 +100,7 @@ set -- --policy examples/live.sexp --root examples/source --owners examples/owne
 ./build/goose inspect app "$@" --json | grep -q '"fan-out":1'
 ./build/goose impact library "$@" --json | grep -q '"distance":1'
 ./build/goose explain library app "$@" --json | grep -q '"reachable":false'
-./build/goose explain app library "$@" --alternatives --limit 1 | grep -q 'path: app, library'
+./build/goose explain app library "$@" --alternatives --limit 1 | grep -q 'path: app -> library'
 want=2 out='' err='error[E150]: unknown component missing
 '
 expect inspect missing "$@"
@@ -130,6 +130,13 @@ if test -c /dev/full; then
 fi
 status=0
 ./build/goose graph --policy examples/live.sexp --observations build/no-input --json \
+    > build/failure || status=$?
+test "$status" -eq 4
+grep -q '"exit":4' build/failure
+./build/goose explain app library --policy examples/live.sexp --observations "$o" |
+    grep -q 'app/main.rs:1:1'
+status=0
+./build/goose graph --format json --policy examples/live.sexp --observations build/no-input \
     > build/failure || status=$?
 test "$status" -eq 4
 grep -q '"exit":4' build/failure

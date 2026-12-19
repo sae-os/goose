@@ -17,18 +17,41 @@ structure Result = struct
     encode (Object ([("version",Number 1),("command",Text cmd),("exit",Number status)] @ fields)) ^ "\n"
 
   fun human fields =
-    let fun field pad (key,v) = pad ^ key ^ ": " ^ show pad v ^ "\n"
-        and show pad (Object xs) =
-              "\n" ^ String.concat (map (field (pad ^ "  ")) xs)
-          | show _ (Array []) = "[]"
-          | show pad (Array xs) =
-              if List.all (fn Text _ => true | _ => false) xs
-              then String.concatWith ", " (map (show pad) xs)
-              else String.concat (map (fn x => "\n" ^ pad ^ "  - " ^ show (pad ^ "    ") x) xs)
-          | show _ (Text s) = s
-          | show _ v = encode v
-    in String.concat (map (field "") fields) end
-
+    let
+      fun line pad s = pad ^ s ^ "\n"
+      fun scalar (Text s) = s
+        | scalar (Ratio (_,0)) = "undefined"
+        | scalar v = encode v
+      fun field pad ("path",Array xs) =
+            line pad ("path: " ^ String.concatWith " -> " (map scalar xs))
+        | field pad (k,Array []) = line pad (k ^ ": []")
+        | field pad (k,Array xs) =
+            if List.all (fn Text _ => true | _ => false) xs
+            then line pad (k ^ ": " ^ String.concatWith ", " (map scalar xs))
+            else line pad (k ^ ":") ^ String.concat (map (item (pad ^ "  ")) xs)
+        | field pad (k,Object fields) = line pad (k ^ ":") ^ object (pad ^ "  ") fields
+        | field pad (k,v) = line pad (k ^ ": " ^ scalar v)
+      and object pad fields = String.concat (map (field pad) fields)
+      and item pad (Array xs) =
+            if List.all (fn Text _ => true | _ => false) xs
+            then line pad (String.concatWith ", " (map scalar xs))
+            else String.concat (map (item pad) xs)
+        | item pad (Object [("file",f),("line",n),("column",c)]) =
+            line pad (String.concatWith ":" (map scalar [f,n,c]))
+        | item pad (Object [("from",a),("to",b),("kind",kind),("allowed",Flag ok),
+                           ("count",count),("evidence",Array sites)]) =
+            line pad (scalar a ^ " -> " ^ scalar b ^ "  " ^ scalar kind ^
+                      (if ok then "  allowed" else "  forbidden") ^ "  x" ^ scalar count) ^
+            String.concat (map (item (pad ^ "  ")) sites)
+        | item pad (Object [("category",cat),("key",key),("before",x),("after",y),
+                           ("severity",severity),("cause",cause)]) =
+            line pad ("[" ^ scalar severity ^ "] " ^ scalar cat ^ "  " ^ scalar key ^
+                      "  " ^ scalar x ^ " -> " ^ scalar y ^ " (" ^ scalar cause ^ ")")
+        | item pad (Object [("component",v),("distance",n)]) =
+            line pad (scalar n ^ "  " ^ scalar v)
+        | item pad (Object xs) = object pad xs
+        | item pad v = line pad (scalar v)
+    in object "" fields end
   fun site ({file,line,column}:Core.location) =
     Object [("file",Text file),("line",Number line),("column",Number column)]
   fun edge ({src,dst,kind,allowed,sites}:Analysis.relationship) =

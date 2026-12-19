@@ -159,7 +159,10 @@ structure Main = struct
                | IO.Io {name,...} => failure 4 "E300" ("cannot read " ^ name)
         val analysis = case args of cmd::_ => member ["diff","graph","stats","inspect","impact","explain"] cmd
                                   | [] => false
-        val () = if member args "--json" andalso (not analysis orelse status >= 2)
+        fun formatJson ("--format"::"json"::_) = true
+          | formatJson (_::rest) = formatJson rest
+          | formatJson [] = false
+        val () = if (member args "--json" orelse formatJson args) andalso (not analysis orelse status >= 2)
                  then print (Report.json status entries)
                  else (List.app (fn d => TextIO.output (TextIO.stdErr,Report.human d)) entries;
                        if status = 0 orelse analysis then print summary else ())

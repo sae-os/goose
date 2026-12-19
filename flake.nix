@@ -12,11 +12,13 @@
           default = pkgs.stdenv.mkDerivation {
             name = "goose";
             src = ./.;
-            nativeBuildInputs = [ pkgs.mlton ];
+            nativeBuildInputs = [ pkgs.mlton pkgs.makeWrapper ];
+            nativeCheckInputs = [ pkgs.git ];
             doCheck = true;
             checkTarget = "test";
             installPhase = ''
               install -Dm755 build/goose "$out/bin/goose"
+              wrapProgram "$out/bin/goose" --suffix PATH : ${pkgs.git}/bin
             '';
             meta.mainProgram = "goose";
           };
@@ -39,7 +41,7 @@
         let pkgs = nixpkgs.legacyPackages.${system};
         in {
           default = pkgs.mkShell {
-            packages = with pkgs; [ mlton gnumake diffutils reuse ];
+            packages = with pkgs; [ mlton gnumake diffutils reuse git ];
           };
         });
     };

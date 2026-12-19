@@ -15,6 +15,7 @@ build/unit: $(wildcard src/* test/*.sml test/*.mlb)
 
 test: build build/unit
 	@./build/unit
+	@sh test/git.sh
 	@sh test/cli.sh
 
 lint:

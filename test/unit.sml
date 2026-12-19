@@ -86,3 +86,8 @@ val () = assert (Inventory.has tree "input.txt")
 val () = assert (Inventory.sources tree = [("example.rs","fn main() {}\n")])
 val () = invalid (fn () => Inventory.add tree "example.rs" (SOME ""))
 val () = assert (null (Inventory.sources (Inventory.filesystem "test/tree" ["example.rs"])))
+
+val () = case OS.Process.getEnv "GOOSE_FIXTURE" of
+    NONE => ()
+  | SOME root => assert (Inventory.sources (Git.snapshot root) =
+      [("one.rs","committed\n"),("two.rs","staged\n")])

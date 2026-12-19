@@ -168,3 +168,7 @@ structure Main = struct
 end
 
 val () = Main.main (CommandLine.arguments ())
+  handle IO.Io _ =>
+    ((TextIO.output (TextIO.stdErr,"error[E302]: cannot write output\n");
+      TextIO.flushOut TextIO.stdErr) handle IO.Io _ => ();
+     Posix.Process.exit 0w4)

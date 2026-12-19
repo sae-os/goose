@@ -120,3 +120,16 @@ test "$status" -eq 1
 grep -q 'DANGER:' build/warning
 grep -q '"override":true' build/result
 grep -q '"cause":"policy"' build/result
+
+# A failed write must not look like a policy violation.
+if test -c /dev/full; then
+    status=0
+    ./build/goose stats --policy examples/live.sexp --observations "$o" > /dev/full 2> build/err || status=$?
+    test "$status" -eq 4
+    grep -q E302 build/err
+fi
+status=0
+./build/goose graph --policy examples/live.sexp --observations build/no-input --json \
+    > build/failure || status=$?
+test "$status" -eq 4
+grep -q '"exit":4' build/failure

@@ -104,3 +104,19 @@ set -- --policy examples/live.sexp --root examples/source --owners examples/owne
 want=2 out='' err='error[E150]: unknown component missing
 '
 expect inspect missing "$@"
+
+./build/goose collect "$@" > "$o"
+./build/goose diff "$o" "$@" --fail-on-regression --json | grep -q '"changes":\[\]'
+sed '/(allow /c\  )' examples/live.sexp > "$p"
+set -- diff "$o" "$o" --before-policy examples/live.sexp --after-policy "$p"
+./build/goose "$@" --json | grep -q '"regression":true'
+want=2 out='' err='error[E151]: regression enforcement requires equivalent policies
+'
+expect "$@" --fail-on-regression
+status=0
+./build/goose "$@" --fail-on-regression --dangerously-enforce-across-different-policies --json \
+    > build/result 2> build/warning || status=$?
+test "$status" -eq 1
+grep -q 'DANGER:' build/warning
+grep -q '"override":true' build/result
+grep -q '"cause":"policy"' build/result

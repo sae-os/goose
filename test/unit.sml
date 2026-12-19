@@ -192,3 +192,15 @@ val () = assert (List.exists (fn c => #category c = "forbidden" andalso #cause c
                       (Diff.structural false oldGraph (analyzed ab sample)))
 val () = assert (List.exists (fn c => #category c = "relationship")
                       (Diff.structural false oldGraph (analyzed "" wrong)))
+
+fun fails a b = Regression.fails (Regression.compare false a b)
+val () = assert (not (fails summary summary))
+val () = assert (fails (analyzed ab sample) oldGraph)
+val () = assert (not (fails oldGraph (analyzed ab sample)))
+val () = assert (fails (analyzed (ab ^ ba ^ "(cycles warning)") both) (analyzed (ab ^ ba) both))
+val () = assert (not (fails oldGraph moved))
+val () = assert (Regression.fails (Regression.compare true oldGraph moved))
+fun loss mode =
+  let val rules = ab ^ ba ^ "(metric instability " ^ mode ^ ")(metric depth info)"
+  in fails (analyzed rules both) (analyzed rules sample) end
+val () = assert (loss "error" andalso not (loss "warning") andalso not (loss "info"))

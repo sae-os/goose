@@ -1,8 +1,12 @@
 structure Main = struct
+  val override = "--dangerously-enforce-across-different-policies"
   val usage =
     "Usage: goose validate --policy FILE --observations FILE [--json]\n" ^
     "       goose collect --root DIR [--owners FILE] [--policy FILE]\n" ^
     "       goose COMMAND --policy FILE INPUT [--json]\n" ^
+    "       goose diff BEFORE (AFTER|--root DIR [--owners FILE]) [--json]\n" ^
+    "         (--policy FILE|--before-policy FILE --after-policy FILE)\n" ^
+    "         [--exact-locations] [--fail-on-regression [" ^ override ^ "]]\n" ^
     "INPUT: --observations FILE or --root DIR [--owners FILE]\n" ^
     "COMMAND: check | stats | inspect ID | impact ID\n" ^
     "         graph [--format text|dot|mermaid|json]\n" ^
@@ -11,9 +15,11 @@ structure Main = struct
   fun member xs x = List.exists (fn y:string => x = y) xs
   fun options cmd args =
     let val switches = ["--json"] @
-          (case cmd of "explain" => ["--alternatives","--unlimited"] | _ => [])
+          (case cmd of "diff" => ["--exact-locations","--fail-on-regression",override]
+                     | "explain" => ["--alternatives","--unlimited"] | _ => [])
         val values = ["--policy","--owners","--root","--observations"] @
-          (case cmd of "graph" => ["--format"] | "explain" => ["--limit"] | _ => [])
+          (case cmd of "diff" => ["--before-policy","--after-policy"]
+                     | "graph" => ["--format"] | "explain" => ["--limit"] | _ => [])
         fun valid s = Utf8.valid s andalso s <> "" andalso not (String.isPrefix "-" s)
         fun loop ([],m,ids) = (fn k => Paths.find (m,k),rev ids)
           | loop (x::xs,m,ids) =
@@ -51,6 +57,43 @@ structure Main = struct
     else raise Usage
   fun result cmd json status fields =
     (status,[],if json then Result.json cmd status fields else Result.human fields)
+
+  fun compare args =
+    let val (opt,ids) = options "diff" args
+        fun has key = Option.isSome (opt key)
+        val enforce = has "--fail-on-regression"
+        val danger = has override
+        val () = if has "--observations" orelse (danger andalso not enforce) then raise Usage else ()
+        val (bp,ap) = case (opt "--policy",opt "--before-policy",opt "--after-policy") of
+            (SOME file,NONE,NONE) =>
+              if danger then raise Usage else let val p = readPolicy file in (p,p) end
+          | (NONE,SOME x,SOME y) => (readPolicy x,readPolicy y)
+          | _ => raise Usage
+        val changed = Diff.different bp ap
+        val () = if enforce andalso changed andalso not danger then
+                    raise Core.Invalid {code="E151",at=NONE,
+                      message="regression enforcement requires equivalent policies"}
+                 else if danger then TextIO.output (TextIO.stdErr,Regression.warning ^ "\n") else ()
+        fun saved p file = Analysis.build p (Policy.observations p (load file))
+        val (a,b) = case (ids,opt "--root",opt "--owners") of
+            ([x,y],NONE,NONE) => (saved bp x,saved ap y)
+          | ([x],SOME _,_) => (saved bp x,Analysis.build ap (observations (SOME ap) opt))
+          | _ => raise Usage
+        val exact = has "--exact-locations"
+        val changes = Regression.compare exact a b
+        val failed = Regression.fails changes
+        val status = if failed andalso enforce then 1 else 0
+        fun totals (s:Analysis.t) = Result.Object [
+          ("observations",Result.Number (#raw s)),("components",Result.Number (length (Graph.nodes (#graph s)))),
+          ("typedRelationships",Result.Number (length (#edges s))),
+          ("forbiddenSites",Result.Number (List.foldl (fn (e,n) =>
+            if #allowed e then n else n + length (#sites e)) 0 (#edges s))),
+          ("cyclicGroups",Result.Number (length (#groups s)))]
+    in result "diff" (has "--json") status [
+         ("policiesDiffer",Result.Flag changed),("override",Result.Flag danger),
+         ("warnings",Result.strings (if danger then [Regression.warning] else [])),
+         ("exactLocations",Result.Flag exact),("regression",Result.Flag failed),
+         ("before",totals a),("after",totals b),("changes",Result.Array (map Diff.render changes))] end
 
   fun execute cmd args =
     let val (opt,ids) = options cmd args
@@ -101,10 +144,10 @@ structure Main = struct
   fun run [] = (0,[],usage)
     | run ["--help"] = (0,[],usage)
     | run (cmd::args) =
-        if not (member ["collect","validate","check","stats","inspect","impact","graph","explain"] cmd)
+        if not (member ["diff","collect","validate","check","stats","inspect","impact","graph","explain"] cmd)
         then raise Usage
         else if args = ["--help"] then (0,[],usage)
-        else execute cmd args
+        else if cmd = "diff" then compare args else execute cmd args
 
   fun failure status code message =
     (status,[(true,{code=code,message=message,at=NONE})],"")
@@ -114,7 +157,7 @@ structure Main = struct
                | Core.Invalid d => (2,[(true,d)],"")
                | OS.SysErr (msg,_) => failure 4 "E301" msg
                | IO.Io {name,...} => failure 4 "E300" ("cannot read " ^ name)
-        val analysis = case args of cmd::_ => member ["graph","stats","inspect","impact","explain"] cmd
+        val analysis = case args of cmd::_ => member ["diff","graph","stats","inspect","impact","explain"] cmd
                                   | [] => false
         val () = if member args "--json" andalso (not analysis orelse status >= 2)
                  then print (Report.json status entries)

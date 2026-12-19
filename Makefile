@@ -33,3 +33,11 @@ bench: build build/generate
 build/generate: bench/generate.sml
 	mkdir -p build
 	mlton -output $@ $<
+
+.PHONY: bench-analysis
+bench-analysis: build build/analysis
+	@sh bench/analysis.sh
+
+build/analysis: bench/analysis.sml
+	mkdir -p build
+	mlton -output $@ $<

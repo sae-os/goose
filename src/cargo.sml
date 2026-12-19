@@ -78,13 +78,17 @@ structure Cargo :> CARGO = struct
         val section = ref []
         val deps = ref []
         fun dependency x = List.exists (fn s => x = s)
-          ["dependencies","dev-dependencies","build-dependencies"]
+          ["dependencies","dev-dependencies","build-dependencies",
+           "dev_dependencies","build_dependencies"]
         fun assign p keys vs =
           let val (shared,keys) = case keys of
                 "workspace"::rest => (true,rest)
               | "target"::_::rest => (false,rest)
               | _ => (false,keys)
-              fun save name spec = deps := (shared,name,p,spec):: !deps
+              fun save name spec =
+                case (shared,spec) of
+                  (true,Inherit) => bad p "workspace cannot inherit its own dependency"
+                | _ => deps := (shared,name,p,spec):: !deps
           in case keys of
             kind::name::tail =>
               if dependency kind then
@@ -109,7 +113,7 @@ structure Cargo :> CARGO = struct
                     | (true,[(_,Mark #"]"),(_,Mark #"]")]) => ()
                     | _ => bad p "invalid TOML section"
               in section := keys;
-                 if keys = ["workspace"] orelse keys = ["workspace","dependencies"]
+                 if List.take (keys,1) = ["workspace"]
                  then workspace := true else () end
           | statement (xs as (p,_)::_) =
               (case dotted xs of (ks,(_,Mark #"=")::vs) => assign p (!section @ ks) vs
@@ -123,7 +127,10 @@ structure Cargo :> CARGO = struct
     let val parsed = map parse files
         fun target p base path = Relative.join (Relative.resolve p base path) "Cargo.toml"
         fun register ((base,true,ds),acc) =
-              let fun add ((true,n,p,Local s),m) = Paths.insert (m,n,SOME (target p base s))
+              let fun add ((true,n,p,Local s),m) =
+                      (case Paths.find (m,n) of
+                         SOME (SOME _) => bad p "duplicate workspace dependency path"
+                       | _ => Paths.insert (m,n,SOME (target p base s)))
                     | add ((true,n,_,External),m) =
                         if Paths.inDomain (m,n) then m else Paths.insert (m,n,NONE)
                     | add (_,m) = m

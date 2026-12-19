@@ -128,3 +128,9 @@ val () = assert (length (Policy.observations p (parse (Collect.render entries)))
 val () = invalid (fn () => Collect.run (owners "(own \"app\" \"a\")") inputs)
 val () = invalid (fn () => Owners.merge (outputs, owners "(generated \"app\" \"out.bin\" \"a\")"))
 val () = invalid (fn () => Collect.run cfg (Inventory.add pkg "app/x.rs" (SOME "include!(\"absent\")")))
+
+val () = assert (map #2 (Cargo.scan [
+  ("Cargo.toml","[workspace.dependencies.demo]\npath='lib'"),
+  ("consumer/Cargo.toml","[dependencies.demo]\nworkspace=true")]) = ["lib/Cargo.toml"])
+val () = invalid (fn () => Cargo.scan [
+  ("Cargo.toml","[workspace.dependencies.demo]\npath='a'\npath='b'")])

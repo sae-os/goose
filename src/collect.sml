@@ -14,7 +14,7 @@ structure Collect = struct
         val cargo = map (fn (p,path) => direct p "cargo" path) (Cargo.scan manifests)
     in cargo @ Scan.flat (fn f => map reference (Rust.scan f)) rust end
 
-  fun snapshot (env as {owners,files,...}:env) langs mode profile contexts =
+  fun collect finish (env as {owners,files,...}:env) langs mode profile contexts =
     let val inputs = Inventory.sources files
         val () = List.app (fn (f,_) => ignore (Owners.owner owners (Relative.loc f) f)) inputs
         fun selected lang f = if Language.member langs lang then
@@ -27,8 +27,10 @@ structure Collect = struct
           @ selected "shell" ShellScan.scan
           @ selected "asm" (Native.scan "asm") @ selected "linker" (Native.scan "linker")
           @ selected "nix" NixScan.scan
-        val keys = Scan.sorted (map Headers.identity (List.concat (Paths.listItems contexts)))
-    in Snapshot.make env (Snapshot.provenance env langs mode profile keys) refs end
+        fun key (file,cs) = Scan.frame (file::Scan.sorted (map Headers.identity cs))
+        val keys = map key (Paths.listItemsi contexts)
+    in finish inputs refs (Snapshot.project (not (null keys)) env (Snapshot.provenance env langs mode profile keys) refs) end
+  fun snapshot env = collect (fn _ => fn _ => fn doc => doc) env
   fun run owners files = #edges (snapshot {owners=owners,files=files,cfg=[]}
                                 ["cargo","rust"] "filesystem" NONE Paths.empty)
   fun render edges = Snapshot.render {edges=edges,coverage=NONE,evidence=[]}

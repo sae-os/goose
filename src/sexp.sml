@@ -31,17 +31,17 @@ structure Sexp :> SEXP = struct
         (skip Char.isSpace;
          if peek () = SOME #";" then (skip (fn c => c <> #"\n"); spaces ()) else ())
       fun quoted p acc =
-        case peek () of
-          NONE => bad p "unterminated string"
-        | SOME _ =>
-            (case take () of
-               #"\"" => Quoted (String.implode (rev acc))
-             | #"\\" =>
-                 let val c = take ()
-                 in if Char.contains "\\\"" c then quoted p (c::acc)
-                    else bad p "invalid escape" end
-             | c => if Char.isCntrl c then bad p "control character in string"
-                    else quoted p (c::acc))
+        let val start = !i
+            val () = skip (fn c => c <> #"\"" andalso c <> #"\\" andalso not (Char.isCntrl c))
+            val chunk = String.substring (text,start,!i-start)
+        in if !i=size text then bad p "unterminated string" else case take () of
+             #"\"" => Quoted (case acc of [] => chunk | _ => String.concat (rev (chunk::acc)))
+           | #"\\" =>
+               let val c = take ()
+               in if Char.contains "\\\"" c then quoted p (str c::chunk::acc)
+                  else bad p "invalid escape" end
+           | _ => bad p "control character in string"
+        end
       fun expr depth =
         let val p = pos ()
         in case peek () of

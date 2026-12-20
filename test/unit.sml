@@ -292,3 +292,46 @@ val () = assert (length (Headers.traverse makeEnv database [])=0)
 val nestedC = Inventory.add cFiles "common.h" (SOME "#include <one.h>")
 val () = assert (length (Headers.traverse {owners=own,files=nestedC,cfg=[]} database
   [("common.h","#include <one.h>"),("x.c","#include \"common.h\"")])=4)
+
+val branching = "ifdef BIOS\nH=a/one.h\nelse\nH=b/one.h\nendif\ninclude $(H)"
+fun makeChoices cfg s = Scan.sorted (map (fn {dest=Reference.Local f,...} => f
+  | _ => raise Fail "unexpected destination")
+  (MakeScan.scan {files=cFiles,owners=own,cfg=cfg} ("Makefile",s)))
+val () = assert (makeChoices [] branching = ["a/one.h","b/one.h"])
+val () = assert (makeChoices (resolution "(bind \".\" \"BIOS\" \"1\")") branching = ["a/one.h"])
+val () = assert (makeChoices [] "H=a/one.h\nifdef NEW\nH=b/one.h\nendif\ninclude $(H)"
+                 = ["a/one.h","b/one.h"])
+val () = assert (length (makeChoices [] (branching ^ "\ninclude input.txt"))=3)
+val () = invalid (fn () => pyRefs "open(path)")
+val () = invalid (fn () => pyRefs "Path(name).read_text()")
+val () = assert (null (pyRefs "open(path, 'w')\nprint(\"open(path)\")"))
+val () = assert (length (pyRefs "open('input.txt'); open('input.txt')")=2)
+val readKey = "python:" ^ Reads.key "open(path)" 0
+fun rules tag v = "(" ^ tag ^ " \"x.py\" \"" ^ readKey ^ "\" \"" ^ v ^ "\")"
+fun classified r s = PythonScan.scan {owners=own,files=tree,cfg=resolution r} ("x.py",s)
+val dynamicRule = rules "runtime" "temporary"
+val () = assert (length (classified dynamicRule "open(path)")=1)
+val () = invalid (fn () => classified dynamicRule "open(other)")
+val () = invalid (fn () => classified (dynamicRule ^ rules "input" "input.txt") "open(path)")
+val () = assert (length (classified (rules "input" "input.txt") "open(path)")=1)
+val chain = "ifdef A\nH=a/one.h\nelse ifdef B\nH=b/one.h\nelse\nH=input.txt\nendif\ninclude $(H)"
+val () = assert (length (makeChoices [] chain)=3)
+val () = assert (makeChoices (resolution "(bind \".\" \"A\" \"yes\")") chain = ["a/one.h"])
+val longQuote = CharVector.tabulate (100000,fn _ => #"a") ^ "\"\\last"
+val () = case parse (Report.quote longQuote) of (_,Sexp.Quoted x) => assert (x=longQuote)
+         | _ => raise Fail "long quoted value"
+val () = List.app (fn frame => invalid (fn () => Snapshot.read p (parse (Snapshot.render
+  {coverage= #coverage snap,edges=[],evidence=[frame]})))) ["", "999999999999999999:x","1:abc","3:ab"]
+val () = List.app (fn text => assert (case parse (Report.quote text) of
+  (_,Sexp.Quoted s) => text=s | _ => false)) ["simple","a\"b","a\\b",""]
+val () = invalid (fn () => shellRefs "cat $input")
+val shellKey = "shell:" ^ Reads.key "cat $input" 4
+val shellConfig = resolution ("(runtime \"x.sh\" \"" ^ shellKey ^ "\" \"log\")")
+val () = case ShellScan.scan {owners=own,files=tree,cfg=shellConfig} ("x.sh","cat $input") of
+  [{dest=Reference.Runtime _,...}] => () | _ => raise Fail "expected a runtime read"
+val () = invalid (fn () => ShellScan.scan {owners=own,files=tree,cfg=shellConfig}
+  ("y.sh","cat $input"))
+val () = invalid (fn () => makeRefs ("include $(subst x," ^
+  CharVector.tabulate (500,fn _ => #"a") ^ "," ^ CharVector.tabulate (500,fn _ => #"x") ^ ")"))
+val () = invalid (fn () => makeRefs (String.concat (List.tabulate (9,fn i =>
+  "ifdef X" ^ Int.toString i ^ "\nV" ^ Int.toString i ^ "=yes\nendif\n"))))

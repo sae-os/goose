@@ -70,3 +70,7 @@ Each diagnostic has `severity` (error or warning), `code`, `message` and
 `location` (null or an object with `file`, `line` and `column`). Use the code
 for classification. E001 covers syntax, E002 arguments, E100 declarations,
 E201 forbidden crossings, E202 and W202 cycles, and E300 file access.
+
+E162 identifies an unclassified computed read. See
+[coverage and read classification](collection.md#checking-coverage)
+for the live coverage report and resolution options.

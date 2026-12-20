@@ -37,7 +37,12 @@ structure MakeScan = struct
                 fun evaluate expr =
                   let val (f,x) = first #" " expr
                       val (a,b) = first #"," x
-                      fun affix opn = String.concatWith " " (map (opn (sub a)) (words (sub b)))
+                      fun affix opn =
+                        let val prefix = sub a
+                            val values = words (sub b)
+                        in if size prefix > 65536 div Int.max (1,length values)
+                           then bad p "Make expansion limit"
+                           else String.concatWith " " (map (opn prefix) values) end
                   in case f of
                     "addprefix" => affix (fn pre => fn v => pre ^ v)
                   | "addsuffix" => affix (fn suf => fn v => v ^ suf)
@@ -46,7 +51,17 @@ structure MakeScan = struct
                   | "subst" => let val (to,body) = first #"," b
                                    val from = sub a
                                in if from="" then bad p "empty substitution"
-                                  else replace from (sub to) (sub body) end
+                                  else let val target = sub to
+                                           val source = sub body
+                                           fun check rest budget =
+                                             let val (chunk,suffix) = Substring.position from rest
+                                                 val left = budget - Substring.size chunk
+                                             in if left<0 then bad p "Make substitution expansion limit"
+                                                else if Substring.isEmpty suffix then ()
+                                                else check (Substring.triml (size from) suffix) (left-size target)
+                                             end
+                                       in check (Substring.full source) 65536;
+                                          replace from target source end end
                   | "call" =>
                       let val vals = map sub (String.fields (fn c => c = #",") b)
                           val params = ListPair.zip (List.tabulate (length vals,fn i => Int.toString (i+1)),vals)
@@ -99,5 +114,46 @@ structure MakeScan = struct
                in if String.isSubstring "=" deps then [] else flat dep (words deps) @ recipe cmd end
              else []
           end
-    in flat row (Profile.filter condition (continuations (lines input))) end
+        (* Keep correlated assignments together across unknown conditionals. *)
+        fun merge p states =
+          let fun insert (m,acc) =
+                if List.exists (fn other => Paths.listItemsi m = Paths.listItemsi other) acc
+                then acc else m::acc
+              val xs = List.foldl insert [] states
+          in if length xs > 256 then bad p "Make branch limit, select a profile" else rev xs end
+        fun step ((p,s),(states,stack,acc)) =
+          case condition s of
+            Profile.Enter value =>
+              let fun arm b = if value=SOME b then [] else states
+              in (arm false,(arm true,[],false)::stack,acc) end
+          | Profile.Otherwise =>
+              (case stack of (pending,done,false)::rest =>
+                 let val restCond = trim (#2 (first #" " (trim s)))
+                     val completed = merge p (done @ states)
+                     fun enter (value:bool option) =
+                       let fun arm b = if value=SOME b then [] else pending
+                       in (arm false,(arm true,completed,false)::rest,acc) end
+                 in if restCond="" orelse starts ["#"] restCond then
+                      (pending,([],completed,true)::rest,acc)
+                    else case condition restCond of Profile.Enter v => enter v
+                      | _ => bad p "invalid else condition" end
+               | _ => bad p "unexpected else")
+          | Profile.Leave =>
+              (case stack of (other,done,_)::rest => (merge p (done @ other @ states),rest,acc)
+               | [] => bad p "unexpected endif")
+          | _ =>
+              let fun apply state =
+                    let val () = defs:=state
+                        val refs = row (p,s)
+                    in (!defs,refs) end
+                  val results = map apply states
+                  fun add (r,(seen,out)) =
+                    let val k = Snapshot.evidence r
+                    in if Paths.inDomain (seen,k) then (seen,out)
+                       else (Paths.insert (seen,k,()),r::out) end
+                  val out = case results of [(_,refs)] => List.revAppend (refs,acc)
+                    | _ => #2 (List.foldl add (Paths.empty,acc) (flat #2 results))
+              in (map #1 results,stack,out) end
+        val (_,stack,acc) = List.foldl step ([Paths.empty],[],[]) (continuations (lines input))
+    in if null stack then rev acc else bad (Relative.loc file) "unclosed Make conditional" end
 end

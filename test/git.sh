@@ -56,3 +56,34 @@ PATH="$repo/bin" ./build/goose stats --policy examples/live.sexp --root "$repo" 
     --json > "$repo/out" 2> "$repo/err" || status=$?
 test "$status" -eq 4
 grep -q E301 "$repo/out"
+
+# Simulate a truncated blob without creating an invalid repository.
+printf '#!%s\n' "$(command -v sh)" > "$repo/bin/git"
+cat >> "$repo/bin/git" <<'SH'
+case "$*" in
+  *ls-files*) printf '100644 abc 0\tone.rs\000a\nb\nc\nd\nflags: 0\n' ;;
+  *cat-file*) read -r id; printf '%s blob 123\nshort' "$id" ;;
+  *) exit 23 ;;
+esac
+SH
+status=0
+PATH="$repo/bin" build/goose coverage --root "$repo" --owners examples/owners.sexp \
+  --json > "$repo/out" || status=$?
+test "$status" = 4
+grep -q 'incomplete Git blob' "$repo/out"
+grep -q '"complete":false' "$repo/out"
+
+# A repeated object is read once, while evidence retains both paths.
+printf '#!%s\n' "$(command -v sh)" > "$repo/bin/git"
+cat >> "$repo/bin/git" <<'SH'
+case "$*" in
+  *ls-files*) for f in one.rs two.rs; do
+    printf '100644 abc 0\t%s\000a\nb\nc\nd\nflags: 0\n' "$f"
+  done ;;
+  *cat-file*) read -r id; printf '%s blob 0\n\n' "$id"
+    if read -r duplicate; then exit 22; fi ;;
+esac
+SH
+printf '(owners (format 1) (own "." "app"))' > "$repo/map"
+PATH="$repo/bin" build/goose coverage --root "$repo" --owners "$repo/map" --json > "$repo/out"
+grep -q '"uniqueFiles":2' "$repo/out"

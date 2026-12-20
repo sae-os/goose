@@ -13,6 +13,17 @@ structure ShellScan = struct
         fun row (p,line) =
           let val s = replace "$(dirname \"$0\")" (Relative.dir file) (trim (#1 (first #"#" line)))
               fun emit k x = plain env (at p line x) "shell" k "." (expand p x)
+              fun read x =
+                let val path = expand p x
+                    val site = at p line x
+                    val cfg = #cfg env
+                    val legacy = List.exists (fn tag => Option.isSome
+                      (Resolution.lookup cfg tag file ("shell:" ^ path))) ["map","generated"]
+                      orelse Option.isSome (Resolution.external cfg file "shell" path)
+                in if String.isSubstring "$" path andalso not legacy then
+                     Reads.classify "shell" "shell-read" env site
+                       (Reads.key s (getOpt (find x s,0)))
+                   else [emit "shell-read" x] end
               fun command [] = []
                 | command (cmd::args) =
                   if Language.member [".","source"] cmd then
@@ -22,7 +33,7 @@ structure ShellScan = struct
                     (case List.find (fn x => not (starts ["-"] x)) args of
                        SOME x => if localScript x then [emit "shell-exec" x] else [] | NONE => [])
                   else if Language.member ["cat","wc","head","tail"] cmd then
-                    map (emit "shell-read") (List.filter (fn x => not (starts ["-","<",">"] x)
+                    flat read (List.filter (fn x => not (starts ["-","<",">"] x)
                        andalso not (List.all Char.isDigit (explode x))) args)
                   else if String.isSubstring "=" cmd then
                     let val (k,v) = first #"=" cmd

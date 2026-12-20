@@ -2,7 +2,7 @@ structure Reference = struct
   open Scan
   type env = {owners:Owners.t,files:Inventory.t,cfg:Resolution.t}
   datatype destination = Local of string | Generated of string * string
-                       | External of string * string | Directory of string
+                       | External of string * string | Directory of string | Runtime of string
   type t = {site:Core.location,kind:string,dest:destination,context:string}
   fun refAt site kind dest : t = {site=site,kind=kind,dest=dest,context=""}
   fun direct site kind target = refAt site kind (Local target)

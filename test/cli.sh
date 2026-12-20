@@ -199,3 +199,48 @@ status=0
 ./build/goose "$@" > "$base/out" 2>"$base/err" || status=$?
 test "$status" = 2
 grep -q 'malformed compilation database' "$base/err"
+
+# A changed assignment of the same contexts must invalidate enforcement.
+touch "$base/src/other.c"
+for pair in 'main other' 'other main'; do
+    set -- $pair
+    printf '[{"directory":".","file":"%s.c","arguments":["cc","-Ia"]},{"directory":".","file":"%s.c","arguments":["cc","-Ib"]}]' "$1" "$2" > "$base/db"
+    ./build/goose collect --root "$base/src" --owners "$base/owners" --collectors c \
+        --compile-commands "$base/db" > "$base/$1"
+done
+printf '(policy (format 1) (component "app") (component "aa") (component "bb"))' > "$base/policy"
+for input in saved live; do
+    set -- "$base/other"
+    if test "$input" = live; then
+        set -- --root "$base/src" --owners "$base/owners" --collectors c --compile-commands "$base/db"
+    fi
+    status=0
+    build/goose diff "$base/main" "$@" --policy "$base/policy" --fail-on-regression 2>"$base/err" || status=$?
+    test "$status" = 2
+    grep -q E152 "$base/err"
+done
+
+mkdir "$base/empty"
+set -- coverage --root "$base/empty" --owners "$base/owners"
+build/goose "$@" | grep -q 'uniqueFiles: 0'
+printf '#include "shared.h"\n' > "$base/empty/code.S"
+touch "$base/empty/shared.h"
+build/goose "$@" --json > "$base/report"
+grep -q '"uniqueFiles":2' "$base/report"
+grep -q '"asm":1,"c":2' "$base/report"
+grep -q '"resolvedEdges":1' "$base/report"
+echo 'open(path)' > "$base/empty/file.py"
+status=0
+build/goose "$@" --json > "$base/report" || status=$?
+test "$status" = 2
+grep -q '"complete":false,"unresolved":\[{"code":"E162"' "$base/report"
+status=0
+build/goose "$@" --collectors invalid --json > "$base/report" || status=$?
+test "$status" = 2
+grep -q E160 "$base/report"
+
+if test -c /dev/full; then
+    status=0
+    build/goose collect --root examples/source --owners examples/owners.sexp > /dev/full 2>"$base/err" || status=$?
+    test "$status" = 4
+fi

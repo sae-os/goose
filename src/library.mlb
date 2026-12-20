@@ -27,12 +27,14 @@ $(SML_LIB)/smlnj-lib/JSON/json-lib.mlb
 database.sml
 nix.sml
 native.sml
+reads.sml
 shell.sml
 python.sml
 collect.sml
 routes.sml
 analysis.sml
 export.sml
+coverage.sml
 query.sml
 diff.sml
 regression.sml

@@ -110,12 +110,21 @@ structure MakeScan = struct
           case condition s of
             Profile.Enter value =>
               let fun arm b = if value=SOME b then [] else states
-              in (arm false,(arm true,false)::stack,acc) end
+              in (arm false,(arm true,[],false)::stack,acc) end
           | Profile.Otherwise =>
-              (case stack of (pending,false)::rest => (pending,(states,true)::rest,acc)
+              (case stack of (pending,done,false)::rest =>
+                 let val restCond = trim (#2 (first #" " (trim s)))
+                     val completed = merge p (done @ states)
+                     fun enter (value:bool option) =
+                       let fun arm b = if value=SOME b then [] else pending
+                       in (arm false,(arm true,completed,false)::rest,acc) end
+                 in if restCond="" orelse starts ["#"] restCond then
+                      (pending,([],completed,true)::rest,acc)
+                    else case condition restCond of Profile.Enter v => enter v
+                      | _ => bad p "invalid else condition" end
                | _ => bad p "unexpected else")
           | Profile.Leave =>
-              (case stack of (other,_)::rest => (merge p (other @ states),rest,acc)
+              (case stack of (other,done,_)::rest => (merge p (done @ other @ states),rest,acc)
                | [] => bad p "unexpected endif")
           | _ =>
               let fun apply state =

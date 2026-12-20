@@ -314,3 +314,6 @@ val () = assert (length (classified dynamicRule "open(path)")=1)
 val () = invalid (fn () => classified dynamicRule "open(other)")
 val () = invalid (fn () => classified (dynamicRule ^ rules "input" "input.txt") "open(path)")
 val () = assert (length (classified (rules "input" "input.txt") "open(path)")=1)
+val chain = "ifdef A\nH=a/one.h\nelse ifdef B\nH=b/one.h\nelse\nH=input.txt\nendif\ninclude $(H)"
+val () = assert (length (makeChoices [] chain)=3)
+val () = assert (makeChoices (resolution "(bind \".\" \"A\" \"yes\")") chain = ["a/one.h"])

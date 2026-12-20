@@ -17,6 +17,7 @@ test: build build/unit
 	@./build/unit
 	@sh test/git.sh
 	@sh test/cli.sh
+	@sh test/stress.sh 1729 3
 
 lint:
 	reuse lint
@@ -54,3 +55,10 @@ build/mixed: bench/mixed.sml
 bench-compare: build build/mixed
 	@test -x "$(BASELINE)" || { echo 'Set BASELINE to a previous goose executable'; exit 2; }
 	@BASELINE="$(BASELINE)" sh bench/compare.sh
+
+.PHONY: stress
+SEED ?= 1729
+ITERATIONS ?= 1000
+export SEED ITERATIONS
+stress: build
+	@sh test/stress.sh "$$SEED" "$$ITERATIONS"

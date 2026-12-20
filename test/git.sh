@@ -56,3 +56,19 @@ PATH="$repo/bin" ./build/goose stats --policy examples/live.sexp --root "$repo" 
     --json > "$repo/out" 2> "$repo/err" || status=$?
 test "$status" -eq 4
 grep -q E301 "$repo/out"
+
+# Simulate a truncated blob without creating an invalid repository.
+printf '#!%s\n' "$(command -v sh)" > "$repo/bin/git"
+cat >> "$repo/bin/git" <<'SH'
+case "$*" in
+  *ls-files*) printf '100644 abc 0\tone.rs\000a\nb\nc\nd\nflags: 0\n' ;;
+  *cat-file*) read -r id; printf '%s blob 123\nshort' "$id" ;;
+  *) exit 23 ;;
+esac
+SH
+status=0
+PATH="$repo/bin" build/goose coverage --root "$repo" --owners examples/owners.sexp \
+  --json > "$repo/out" || status=$?
+test "$status" = 4
+grep -q 'incomplete Git blob' "$repo/out"
+grep -q '"complete":false' "$repo/out"

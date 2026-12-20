@@ -37,7 +37,12 @@ structure MakeScan = struct
                 fun evaluate expr =
                   let val (f,x) = first #" " expr
                       val (a,b) = first #"," x
-                      fun affix opn = String.concatWith " " (map (opn (sub a)) (words (sub b)))
+                      fun affix opn =
+                        let val prefix = sub a
+                            val values = words (sub b)
+                        in if size prefix > 65536 div Int.max (1,length values)
+                           then bad p "Make expansion limit"
+                           else String.concatWith " " (map (opn prefix) values) end
                   in case f of
                     "addprefix" => affix (fn pre => fn v => pre ^ v)
                   | "addsuffix" => affix (fn suf => fn v => v ^ suf)
@@ -46,7 +51,17 @@ structure MakeScan = struct
                   | "subst" => let val (to,body) = first #"," b
                                    val from = sub a
                                in if from="" then bad p "empty substitution"
-                                  else replace from (sub to) (sub body) end
+                                  else let val target = sub to
+                                           val source = sub body
+                                           fun check rest budget =
+                                             let val (chunk,suffix) = Substring.position from rest
+                                                 val left = budget - Substring.size chunk
+                                             in if left<0 then bad p "Make substitution expansion limit"
+                                                else if Substring.isEmpty suffix then ()
+                                                else check (Substring.triml (size from) suffix) (left-size target)
+                                             end
+                                       in check (Substring.full source) 65536;
+                                          replace from target source end end
                   | "call" =>
                       let val vals = map sub (String.fields (fn c => c = #",") b)
                           val params = ListPair.zip (List.tabulate (length vals,fn i => Int.toString (i+1)),vals)

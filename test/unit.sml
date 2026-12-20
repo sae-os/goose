@@ -331,3 +331,7 @@ val () = case ShellScan.scan {owners=own,files=tree,cfg=shellConfig} ("x.sh","ca
   [{dest=Reference.Runtime _,...}] => () | _ => raise Fail "expected a runtime read"
 val () = invalid (fn () => ShellScan.scan {owners=own,files=tree,cfg=shellConfig}
   ("y.sh","cat $input"))
+val () = invalid (fn () => makeRefs ("include $(subst x," ^
+  CharVector.tabulate (500,fn _ => #"a") ^ "," ^ CharVector.tabulate (500,fn _ => #"x") ^ ")"))
+val () = invalid (fn () => makeRefs (String.concat (List.tabulate (9,fn i =>
+  "ifdef X" ^ Int.toString i ^ "\nV" ^ Int.toString i ^ "=yes\nendif\n"))))

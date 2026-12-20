@@ -324,3 +324,10 @@ val () = List.app (fn frame => invalid (fn () => Snapshot.read p (parse (Snapsho
   {coverage= #coverage snap,edges=[],evidence=[frame]})))) ["", "999999999999999999:x","1:abc","3:ab"]
 val () = List.app (fn text => assert (case parse (Report.quote text) of
   (_,Sexp.Quoted s) => text=s | _ => false)) ["simple","a\"b","a\\b",""]
+val () = invalid (fn () => shellRefs "cat $input")
+val shellKey = "shell:" ^ Reads.key "cat $input" 4
+val shellConfig = resolution ("(runtime \"x.sh\" \"" ^ shellKey ^ "\" \"log\")")
+val () = case ShellScan.scan {owners=own,files=tree,cfg=shellConfig} ("x.sh","cat $input") of
+  [{dest=Reference.Runtime _,...}] => () | _ => raise Fail "expected a runtime read"
+val () = invalid (fn () => ShellScan.scan {owners=own,files=tree,cfg=shellConfig}
+  ("y.sh","cat $input"))

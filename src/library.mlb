@@ -27,8 +27,8 @@ $(SML_LIB)/smlnj-lib/JSON/json-lib.mlb
 database.sml
 nix.sml
 native.sml
-shell.sml
 reads.sml
+shell.sml
 python.sml
 collect.sml
 routes.sml

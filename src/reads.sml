@@ -1,18 +1,18 @@
 structure Reads = struct
   open Scan
   fun key s i = "read-" ^ Snapshot.fingerprint (frame [s,Int.toString i])
-  fun dynamic (env as {cfg,...}:Reference.env) (p:Core.location) name =
+  fun classify lang kind (env as {cfg,...}:Reference.env) (p:Core.location) name =
     let val file = #file p
-        val k = "python:" ^ name
-        val inputs = Syntax.declared env p "python-read" k
+        val k = lang ^ ":" ^ name
+        val inputs = Syntax.declared env p kind k
         val runtime = List.filter (fn {tag,scope,key,...} =>
           tag="runtime" andalso scope=file andalso key=k) cfg
         val provider = List.exists (fn tag => Option.isSome (Resolution.lookup cfg tag file k))
-                       ["map","generated"] orelse Option.isSome (Resolution.external cfg file "python" name)
+                       ["map","generated"] orelse Option.isSome (Resolution.external cfg file lang name)
     in case (runtime,inputs,provider) of
-      ([_],[],false) => [Reference.refAt p "python-read" (Reference.Runtime k)]
+      ([_],[],false) => [Reference.refAt p kind (Reference.Runtime k)]
     | ([],_::_,false) => inputs
-    | ([],[],true) => [Reference.resolve env p "python" "python-read" name []]
+    | ([],[],true) => [Reference.resolve env p lang kind name []]
     | ([],[],false) => Core.reject "E162" p
         ("unresolved dynamic read " ^ k ^ " (declare inputs, a provider or file-specific runtime use)")
     | _ => bad p "ambiguous dynamic read classification" end
@@ -32,7 +32,7 @@ structure Reads = struct
         fun readAt i arg =
           case literal (trim arg) of
             SOME path => [Syntax.plain env (at p s path) "python" "python-read" "." path]
-          | NONE => dynamic env (point i) (key s i)
+          | NONE => classify "python" "python-read" env (point i) (key s i)
         fun pathRead i =
           let val prefix = trim (take i s)
               val chunks = split #"(" prefix

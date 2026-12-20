@@ -10,9 +10,8 @@ structure Resolution = struct
                   val () = if Language.member ["runtime","bind","external","generated","map","input","search"] tag
                            then () else bad p "unknown resolution rule"
                   val value = case tag of
-                    "runtime" => if scope="." orelse not (String.isPrefix "python:read-" k) then bad p "runtime needs a file and read key" else clean p v
-                  |
-                    "map" => Relative.checked p v
+                    "runtime" => if scope="." orelse not (starts ["python:read-","shell:read-"] k) then bad p "runtime needs a file and read key" else clean p v
+                  | "map" => Relative.checked p v
                   | "input" => Relative.checked p v
                   | "search" => Relative.root p v
                   | "bind" => clean p v

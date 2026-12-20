@@ -99,5 +99,37 @@ structure MakeScan = struct
                in if String.isSubstring "=" deps then [] else flat dep (words deps) @ recipe cmd end
              else []
           end
-    in flat row (Profile.filter condition (continuations (lines input))) end
+        (* Keep correlated assignments together across unknown conditionals. *)
+        fun merge p states =
+          let fun insert (m,acc) =
+                if List.exists (fn other => Paths.listItemsi m = Paths.listItemsi other) acc
+                then acc else m::acc
+              val xs = List.foldl insert [] states
+          in if length xs > 256 then bad p "Make branch limit, select a profile" else rev xs end
+        fun step ((p,s),(states,stack,acc)) =
+          case condition s of
+            Profile.Enter value =>
+              let fun arm b = if value=SOME b then [] else states
+              in (arm false,(arm true,false)::stack,acc) end
+          | Profile.Otherwise =>
+              (case stack of (pending,false)::rest => (pending,(states,true)::rest,acc)
+               | _ => bad p "unexpected else")
+          | Profile.Leave =>
+              (case stack of (other,_)::rest => (merge p (other @ states),rest,acc)
+               | [] => bad p "unexpected endif")
+          | _ =>
+              let fun apply state =
+                    let val () = defs:=state
+                        val refs = row (p,s)
+                    in (!defs,refs) end
+                  val results = map apply states
+                  fun add (r,(seen,out)) =
+                    let val k = Snapshot.evidence r
+                    in if Paths.inDomain (seen,k) then (seen,out)
+                       else (Paths.insert (seen,k,()),r::out) end
+                  val out = case results of [(_,refs)] => List.revAppend (refs,acc)
+                    | _ => #2 (List.foldl add (Paths.empty,acc) (flat #2 results))
+              in (map #1 results,stack,out) end
+        val (_,stack,acc) = List.foldl step ([Paths.empty],[],[]) (continuations (lines input))
+    in if null stack then rev acc else bad (Relative.loc file) "unclosed Make conditional" end
 end

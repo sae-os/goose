@@ -292,3 +292,13 @@ val () = assert (length (Headers.traverse makeEnv database [])=0)
 val nestedC = Inventory.add cFiles "common.h" (SOME "#include <one.h>")
 val () = assert (length (Headers.traverse {owners=own,files=nestedC,cfg=[]} database
   [("common.h","#include <one.h>"),("x.c","#include \"common.h\"")])=4)
+
+val branching = "ifdef BIOS\nH=a/one.h\nelse\nH=b/one.h\nendif\ninclude $(H)"
+fun makeChoices cfg s = Scan.sorted (map (fn {dest=Reference.Local f,...} => f
+  | _ => raise Fail "unexpected destination")
+  (MakeScan.scan {files=cFiles,owners=own,cfg=cfg} ("Makefile",s)))
+val () = assert (makeChoices [] branching = ["a/one.h","b/one.h"])
+val () = assert (makeChoices (resolution "(bind \".\" \"BIOS\" \"1\")") branching = ["a/one.h"])
+val () = assert (makeChoices [] "H=a/one.h\nifdef NEW\nH=b/one.h\nendif\ninclude $(H)"
+                 = ["a/one.h","b/one.h"])
+val () = assert (length (makeChoices [] (branching ^ "\ninclude input.txt"))=3)

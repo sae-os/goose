@@ -7,7 +7,7 @@ structure Snapshot = struct
       Word64.* (Word64.xorb (w,Word64.fromInt (Char.ord c)),0wx100000001B3))
       0wxCBF29CE484222325 s)
   fun provenance ({cfg,owners,...}:env) langs mode profile contexts =
-    [mode,String.concatWith "," (map (fn s => s ^ (if s="c" then "@2" else "@1")) langs),getOpt (profile,""),
+    [mode,String.concatWith "," (map (fn s => s ^ (if s="c" orelse s="make" then "@2" else "@1")) langs),getOpt (profile,""),
      fingerprint (frame (Owners.declarations owners)),
      fingerprint (frame (Resolution.settings cfg)),fingerprint (frame contexts)]
   fun evidence ({site,kind,dest,context}:Reference.t) =

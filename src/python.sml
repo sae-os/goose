@@ -33,11 +33,6 @@ structure PythonScan = struct
                   [readFile "." (getOpt (literal "runpy.run_path(","<dynamic>"))]
                 else if contains "subprocess." then
                   map (readFile ".") (List.filter localScript (String.tokens (Char.contains "\"'") s))
-                else if contains ".read_text(" orelse contains ".read_bytes(" then
-                  flat (fn x => case declared env (site x) "python-read" ("python:"^x) of [] => [readFile "." x] | refs => refs) (List.mapPartial literal ["Path("])
-                else if contains "open(" andalso not (contains ".open(") andalso
-                        not (List.exists contains [", \"w",", 'w",", \"a",", 'a"]) then
-                  map (readFile ".") (List.mapPartial literal ["open("])
                 else []
           in if !doc<>"" then (if contains (!doc) then doc:="" else ();[])
              else if starts ["\"\"\"","'''"] s then
@@ -49,7 +44,7 @@ structure PythonScan = struct
                    map (fn x => module (k ^ #1 (first #" " (trim x))))
                      (split #"," (String.concatWith " " rest))
                  else [module k]
-             | _ => calls ()
+             | _ => calls () @ Reads.scan env (at p line s) s
           end
     in flat row (continuations (lines input)) end
 end

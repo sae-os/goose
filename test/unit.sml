@@ -302,3 +302,15 @@ val () = assert (makeChoices (resolution "(bind \".\" \"BIOS\" \"1\")") branchin
 val () = assert (makeChoices [] "H=a/one.h\nifdef NEW\nH=b/one.h\nendif\ninclude $(H)"
                  = ["a/one.h","b/one.h"])
 val () = assert (length (makeChoices [] (branching ^ "\ninclude input.txt"))=3)
+val () = invalid (fn () => pyRefs "open(path)")
+val () = invalid (fn () => pyRefs "Path(name).read_text()")
+val () = assert (null (pyRefs "open(path, 'w')\nprint(\"open(path)\")"))
+val () = assert (length (pyRefs "open('input.txt'); open('input.txt')")=2)
+val readKey = "python:" ^ Reads.key "open(path)" 0
+fun rules tag v = "(" ^ tag ^ " \"x.py\" \"" ^ readKey ^ "\" \"" ^ v ^ "\")"
+fun classified r s = PythonScan.scan {owners=own,files=tree,cfg=resolution r} ("x.py",s)
+val dynamicRule = rules "runtime" "temporary"
+val () = assert (length (classified dynamicRule "open(path)")=1)
+val () = invalid (fn () => classified dynamicRule "open(other)")
+val () = invalid (fn () => classified (dynamicRule ^ rules "input" "input.txt") "open(path)")
+val () = assert (length (classified (rules "input" "input.txt") "open(path)")=1)

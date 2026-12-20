@@ -45,13 +45,19 @@ structure Snapshot = struct
             evidence=map quoted details} end
     | read pol tree = {coverage=NONE,edges=Policy.observations pol tree,evidence=[]}
 
-  fun render ({coverage,edges,evidence}:t) =
+  fun write emit ({coverage,edges,evidence}:t) =
     let fun strings xs = String.concatWith " " (map Report.quote xs)
         fun line ({edge=(a,b,k),site={file,line,column},...}:Core.observation) =
           "  (edge " ^ strings [Core.name a,Core.name b] ^ " " ^ Core.name k ^ " " ^
           Report.quote file ^ " " ^ Int.toString line ^ " " ^ Int.toString column ^ ")\n"
-        val head = case coverage of NONE => "(observations (format 1)\n"
-          | SOME values => "(observations (format 2)\n  (provenance " ^ strings values ^
-              ")\n  (evidence " ^ strings evidence ^ ")\n"
-    in head ^ String.concat (map line edges) ^ ")\n" end
+        fun details [] = ()
+          | details [x] = emit (Report.quote x)
+          | details (x::xs) = (emit (Report.quote x); emit " "; details xs)
+        val () = case coverage of NONE => emit "(observations (format 1)\n"
+          | SOME values => (emit ("(observations (format 2)\n  (provenance " ^ strings values ^
+              ")\n  (evidence "); details evidence; emit ")\n")
+    in List.app (emit o line) edges; emit ")\n" end
+  fun render doc =
+    let val chunks = ref []
+    in write (fn s => chunks:=s:: !chunks) doc; String.concat (rev (!chunks)) end
 end

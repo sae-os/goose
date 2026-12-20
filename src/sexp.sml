@@ -34,7 +34,7 @@ structure Sexp :> SEXP = struct
         let val start = !i
             val () = skip (fn c => c <> #"\"" andalso c <> #"\\" andalso not (Char.isCntrl c))
             val chunk = String.substring (text,start,!i-start)
-        in case take () of
+        in if !i=size text then bad p "unterminated string" else case take () of
              #"\"" => Quoted (case acc of [] => chunk | _ => String.concat (rev (chunk::acc)))
            | #"\\" =>
                let val c = take ()

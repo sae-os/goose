@@ -238,3 +238,9 @@ status=0
 build/goose "$@" --collectors invalid --json > "$base/report" || status=$?
 test "$status" = 2
 grep -q E160 "$base/report"
+
+if test -c /dev/full; then
+    status=0
+    build/goose collect --root examples/source --owners examples/owners.sexp > /dev/full 2>"$base/err" || status=$?
+    test "$status" = 4
+fi

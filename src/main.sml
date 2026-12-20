@@ -154,7 +154,7 @@ structure Main = struct
               val summary = if cmd = "check" then "Checked " else "Validated "
           in (status,entries,summary ^ Int.toString (length obs) ^ " observations.\n") end
     in case (cmd,ids) of
-         ("collect",[]) => (0,[],Snapshot.render document)
+         ("collect",[]) => (Snapshot.write (fn s => TextIO.output (TextIO.stdOut,s)) document; (0,[],""))
        | ("coverage",[]) => query fields
        | ("check",[]) => check ()
        | ("validate",[]) => check ()

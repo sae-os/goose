@@ -322,3 +322,5 @@ val () = case parse (Report.quote longQuote) of (_,Sexp.Quoted x) => assert (x=l
          | _ => raise Fail "long quoted value"
 val () = List.app (fn frame => invalid (fn () => Snapshot.read p (parse (Snapshot.render
   {coverage= #coverage snap,edges=[],evidence=[frame]})))) ["", "999999999999999999:x","1:abc","3:ab"]
+val () = List.app (fn text => assert (case parse (Report.quote text) of
+  (_,Sexp.Quoted s) => text=s | _ => false)) ["simple","a\"b","a\\b",""]

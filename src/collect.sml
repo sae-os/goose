@@ -29,7 +29,7 @@ structure Collect = struct
           @ selected "nix" NixScan.scan
         fun key (file,cs) = Scan.frame (file::Scan.sorted (map Headers.identity cs))
         val keys = map key (Paths.listItemsi contexts)
-    in finish inputs refs (Snapshot.make env (Snapshot.provenance env langs mode profile keys) refs) end
+    in finish inputs refs (Snapshot.project (not (null keys)) env (Snapshot.provenance env langs mode profile keys) refs) end
   fun snapshot env = collect (fn _ => fn _ => fn doc => doc) env
   fun run owners files = #edges (snapshot {owners=owners,files=files,cfg=[]}
                                 ["cargo","rust"] "filesystem" NONE Paths.empty)

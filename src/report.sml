@@ -18,7 +18,8 @@ structure Report :> REPORT = struct
         if Char.ord c < 32 then
           "\\u00" ^ StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c))
         else str c
-  fun quote s = "\"" ^ String.translate escape s ^ "\""
+  fun quote s = "\"" ^ (if CharVector.exists (fn c => Char.ord c < 32 orelse
+    c = #"\"" orelse c = #"\\") s then String.translate escape s else s) ^ "\""
   fun location NONE = "null"
     | location (SOME {file,line,column}) =
         "{\"file\":" ^ quote file ^ ",\"line\":" ^ Int.toString line ^

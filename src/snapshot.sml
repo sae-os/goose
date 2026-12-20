@@ -18,16 +18,17 @@ structure Snapshot = struct
         | External (owner,k) => ["external",owner,k]
         | Generated (owner,k) => ["generated",owner,k]
     in frame (Core.display site::kind::context::target) end
-  fun make env coverage refs : t =
+  fun project multiple env coverage refs : t =
     let
         fun add (r:Reference.t,(seen,out)) =
-          if #context r = "" then (seen,r::out) else
+          if #context r = "" orelse not multiple then (seen,r::out) else
           let val key = evidence {site= #site r,kind= #kind r,dest= #dest r,context=""}
           in if Paths.inDomain (seen,key) then (seen,out)
              else (Paths.insert (seen,key,()),r::out) end
         val (_,out) = List.foldl add (Paths.empty,[]) refs
     in {coverage=SOME coverage,edges=List.mapPartial (observation env) (rev out),
         evidence=map evidence refs} end
+  val make = project true
   fun quoted (p,Quoted s) = s | quoted (p,_) = bad p "expected quoted metadata"
   fun validHash s = size s>0 andalso size s<=16 andalso CharVector.all Char.isHexDigit s
   fun collector s =

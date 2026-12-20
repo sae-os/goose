@@ -317,3 +317,6 @@ val () = assert (length (classified (rules "input" "input.txt") "open(path)")=1)
 val chain = "ifdef A\nH=a/one.h\nelse ifdef B\nH=b/one.h\nelse\nH=input.txt\nendif\ninclude $(H)"
 val () = assert (length (makeChoices [] chain)=3)
 val () = assert (makeChoices (resolution "(bind \".\" \"A\" \"yes\")") chain = ["a/one.h"])
+val longQuote = CharVector.tabulate (100000,fn _ => #"a") ^ "\"\\last"
+val () = case parse (Report.quote longQuote) of (_,Sexp.Quoted x) => assert (x=longQuote)
+         | _ => raise Fail "long quoted value"

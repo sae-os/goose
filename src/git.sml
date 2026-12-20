@@ -66,8 +66,20 @@ structure Git :> GIT = struct
                  in if oid = id andalso size data = n andalso TextIO.input1 ins = SOME #"\n"
                     then data else fail "incomplete Git blob" end
              | _ => fail ("unavailable Git blob " ^ oid))
+          (* Share identical staged bytes within one repository scan. *)
+          val cache = ref Paths.empty
+          val remaining = ref (8*1024*1024)
+          fun cached oid =
+            case Paths.find (!cache,oid) of SOME data => data
+            | NONE =>
+              let val data = blob oid
+              in if size data <= !remaining andalso Paths.numItems (!cache)<4096 then
+                   (remaining := !remaining-size data;
+                    cache := Paths.insert (!cache,oid,data))
+                 else ();
+                 data end
           fun add ((file,oid),acc) =
-            Inventory.add acc file (if Language.relevant langs file then SOME (blob oid) else NONE)
+            Inventory.add acc file (if Language.relevant langs file then SOME (cached oid) else NONE)
         in List.foldl add Inventory.empty entries end
     in withGit root ["cat-file","--batch"] read end
   val snapshot = scan Language.all

@@ -72,3 +72,18 @@ PATH="$repo/bin" build/goose coverage --root "$repo" --owners examples/owners.se
 test "$status" = 4
 grep -q 'incomplete Git blob' "$repo/out"
 grep -q '"complete":false' "$repo/out"
+
+# A repeated object is read once, while evidence retains both paths.
+printf '#!%s\n' "$(command -v sh)" > "$repo/bin/git"
+cat >> "$repo/bin/git" <<'SH'
+case "$*" in
+  *ls-files*) for f in one.rs two.rs; do
+    printf '100644 abc 0\t%s\000a\nb\nc\nd\nflags: 0\n' "$f"
+  done ;;
+  *cat-file*) read -r id; printf '%s blob 0\n\n' "$id"
+    if read -r duplicate; then exit 22; fi ;;
+esac
+SH
+printf '(owners (format 1) (own "." "app"))' > "$repo/map"
+PATH="$repo/bin" build/goose coverage --root "$repo" --owners "$repo/map" --json > "$repo/out"
+grep -q '"uniqueFiles":2' "$repo/out"

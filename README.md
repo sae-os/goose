@@ -7,6 +7,7 @@ references in the selected snapshot. It cannot establish the complete build grap
 
 ```sh
 nix run . -- collect --root examples/source --owners examples/owners.sexp
+nix run . -- coverage --root examples/source --owners examples/owners.sexp --json
 nix run . -- check --root examples/source --owners examples/owners.sexp --policy examples/live.sexp
 ```
 

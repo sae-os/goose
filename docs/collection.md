@@ -168,3 +168,80 @@ Review the coverage change before interpreting new findings.
 
 Run `make bench-collectors` for an eight-language synthetic tree at the
 same four sizes as `make bench`. Each source has one expected data edge.
+
+## Checking coverage
+
+Use the same live inputs as collect. Supply an owners file, a policy with
+inline ownership, or both.
+
+```sh
+goose coverage --root examples/source --owners examples/owners.sexp
+goose coverage --root examples/source --owners examples/owners.sexp --json
+```
+
+JSON version 1 reports the inventory mode, unique source count, file counts
+per collector, resolved edge count and evidence for generated files,
+external providers, runtime reads and directories. A .S file counts once
+in uniqueFiles and contributes to both C and assembly. Coverage does not
+evaluate permissions. Run check for that. Saved snapshots omit file counts,
+so coverage requires a live root.
+
+A complete scan means the selected static readers finished. It cannot
+guarantee every construct was recognized. On failure the report marks
+complete as false and shows the first blocker under unresolved, unsupported
+or errors. Input and resolution failures exit 2. I/O failures exit 4.
+No partial snapshot is published for a resolution failure.
+
+### Classifying computed reads
+
+Recognized Python open, read_text and read_bytes calls and Shell read
+commands with unresolved variable paths require a classification. E162
+provides a key based on the statement and call offset. Copy the key from
+your diagnostic. Whitespace or expression changes can require review.
+For example, a test reading a temporary log might use this declaration.
+
+```scheme
+(resolution (format 1)
+  (runtime "scripts/account-test.py" "python:read-930F5CD2283002F8" "test process output"))
+```
+
+Use runtime only for execution-time files. It matches the exact source
+file and key. A literal local dependency still produces a policy edge.
+For a finite set of source files use a separate input rule per path with
+the same read key. Use generated for an artifact, external for a provider
+or map for one source. Conflicting classifications fail. Review older
+Shell variable mappings before adding a new declaration.
+
+### Conditional and comparison rules
+
+Make preserves sets of assignments through unknown branches, including
+an omitted else and chained else ifeq. The limit is 256 distinct states
+at a join. Supply profile bindings if the scan exceeds that limit.
+Each expansion is limited to 65,536 bytes and 24 levels of recursion.
+
+The compilation key includes the normalized file for each explicit
+context. Order within each search path matters. Repeated identical
+entries and changes in record order leave the key unchanged. Changed
+collector versions can make older snapshots incompatible for enforcement.
+Regenerate both snapshots with the same executable and settings.
+
+## Reproducing reliability and performance tests
+
+```sh
+make check
+make stress SEED=1729 ITERATIONS=1000
+make bench-compare BASELINE=/absolute/path/to/previous/goose
+```
+
+The stress target runs offline and prints the seed. Failures retain a
+temporary fixture and print the replay command. CI runs three cases
+alongside the unit tests and deterministic Git fault injection.
+
+The comparison target generates four sizes from 100 to 100,000 sources.
+Each tree contains three Cargo manifests and files for the other eight
+collectors. Expect two fewer edges than sources. Both binaries process
+the same tree before and after staging. GNU time measures collection,
+validation and stats separately. Stats includes snapshot parsing.
+Generation and staging are outside the timed commands. The script compares
+edge lines and replay results. Repeated files benefit from the bounded
+per-scan Git blob cache. Results on unique source trees may differ.

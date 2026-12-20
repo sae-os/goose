@@ -29,6 +29,38 @@ structure Snapshot = struct
     in {coverage=SOME coverage,edges=List.mapPartial (observation env) (rev out),
         evidence=map evidence refs} end
   fun quoted (p,Quoted s) = s | quoted (p,_) = bad p "expected quoted metadata"
+  fun validHash s = size s>0 andalso size s<=16 andalso CharVector.all Char.isHexDigit s
+  fun collector s =
+    let val (name,v) = first #"@" s
+    in Option.isSome (Core.id name) andalso v<>"" andalso CharVector.all Char.isDigit v end
+
+  (* Fields carry byte lengths. Reject malformed frames before replaying edges. *)
+  fun detail item =
+    let val p = #1 item
+        val text = quoted item
+        fun fail () = bad p "invalid observation evidence"
+        fun fields s acc =
+          if Substring.isEmpty s then rev acc
+          else if length acc >= 6 then fail ()
+          else
+            let val (digits,tail) = Substring.splitl Char.isDigit s
+                val () = if Substring.size digits>9 orelse not (Substring.isPrefix ":" tail)
+                         then fail () else ()
+                val n = case Int.fromString (Substring.string digits) of SOME x => x | NONE => fail ()
+                val body = Substring.triml 1 tail
+                val () = if n>Substring.size body then fail () else ()
+                val (a,b) = Substring.splitAt (body,n)
+            in fields b (Substring.string a::acc) end
+    in case fields (Substring.full text) [] of
+      site::kind::context::category::args =>
+        if site<>"" andalso Option.isSome (Core.id kind) andalso
+           (context="" orelse validHash context) andalso
+           (case args of
+              [target] => target<>"" andalso Language.member ["local","directory","runtime"] category
+            | [provider,target] => Option.isSome (Core.id provider) andalso target<>"" andalso
+                Language.member ["external","generated"] category
+            | _ => false) then text else fail ()
+    | _ => fail () end
   fun read pol (p,Form ((_,Atom "observations")::
                  (q,Form [(_,Atom "format"),(_,Atom "2")])::
                  (_,Form ((_,Atom "provenance")::fields))::
@@ -37,12 +69,12 @@ structure Snapshot = struct
             val () = case meta of
               [mode,langs,_,a,b,c] =>
                 if Language.member ["git-index","filesystem"] mode andalso
-                   List.all (fn x => size x > 0) [langs,a,b,c] then ()
+                   List.all collector (String.fields (fn x => x= #",") langs) andalso List.all validHash [a,b,c] then ()
                 else bad p "invalid provenance"
             | _ => bad p "missing provenance fields"
             val v1 = (q,Form [(q,Atom "format"),(q,Atom "1")])
         in {coverage=SOME meta,edges=Policy.observations pol (p,Form ((p,Atom "observations")::v1::items)),
-            evidence=map quoted details} end
+            evidence=map detail details} end
     | read pol tree = {coverage=NONE,edges=Policy.observations pol tree,evidence=[]}
 
   fun write emit ({coverage,edges,evidence}:t) =

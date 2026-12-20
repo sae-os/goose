@@ -320,3 +320,5 @@ val () = assert (makeChoices (resolution "(bind \".\" \"A\" \"yes\")") chain = [
 val longQuote = CharVector.tabulate (100000,fn _ => #"a") ^ "\"\\last"
 val () = case parse (Report.quote longQuote) of (_,Sexp.Quoted x) => assert (x=longQuote)
          | _ => raise Fail "long quoted value"
+val () = List.app (fn frame => invalid (fn () => Snapshot.read p (parse (Snapshot.render
+  {coverage= #coverage snap,edges=[],evidence=[frame]})))) ["", "999999999999999999:x","1:abc","3:ab"]

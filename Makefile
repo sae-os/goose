@@ -49,3 +49,8 @@ bench-collectors: build build/mixed
 build/mixed: bench/mixed.sml
 	mkdir -p build
 	mlton -output $@ $<
+
+.PHONY: bench-compare
+bench-compare: build build/mixed
+	@test -x "$(BASELINE)" || { echo 'Set BASELINE to a previous goose executable'; exit 2; }
+	@BASELINE="$(BASELINE)" sh bench/compare.sh

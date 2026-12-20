@@ -27,7 +27,8 @@ structure Collect = struct
           @ selected "shell" ShellScan.scan
           @ selected "asm" (Native.scan "asm") @ selected "linker" (Native.scan "linker")
           @ selected "nix" NixScan.scan
-        val keys = Scan.sorted (map Headers.identity (List.concat (Paths.listItems contexts)))
+        fun key (file,cs) = Scan.frame (file::Scan.sorted (map Headers.identity cs))
+        val keys = map key (Paths.listItemsi contexts)
     in Snapshot.make env (Snapshot.provenance env langs mode profile keys) refs end
   fun run owners files = #edges (snapshot {owners=owners,files=files,cfg=[]}
                                 ["cargo","rust"] "filesystem" NONE Paths.empty)

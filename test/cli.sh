@@ -199,3 +199,23 @@ status=0
 ./build/goose "$@" > "$base/out" 2>"$base/err" || status=$?
 test "$status" = 2
 grep -q 'malformed compilation database' "$base/err"
+
+# A changed assignment of the same contexts must invalidate enforcement.
+touch "$base/src/other.c"
+for pair in 'main other' 'other main'; do
+    set -- $pair
+    printf '[{"directory":".","file":"%s.c","arguments":["cc","-Ia"]},{"directory":".","file":"%s.c","arguments":["cc","-Ib"]}]' "$1" "$2" > "$base/db"
+    ./build/goose collect --root "$base/src" --owners "$base/owners" --collectors c \
+        --compile-commands "$base/db" > "$base/$1"
+done
+printf '(policy (format 1) (component "app") (component "aa") (component "bb"))' > "$base/policy"
+for input in saved live; do
+    set -- "$base/other"
+    if test "$input" = live; then
+        set -- --root "$base/src" --owners "$base/owners" --collectors c --compile-commands "$base/db"
+    fi
+    status=0
+    build/goose diff "$base/main" "$@" --policy "$base/policy" --fail-on-regression 2>"$base/err" || status=$?
+    test "$status" = 2
+    grep -q E152 "$base/err"
+done

@@ -5,6 +5,7 @@ structure Main = struct
   val usage =
     "Usage: goose validate --policy FILE --observations FILE [--json]\n" ^
     "       goose collect --root DIR [--owners FILE] [--policy FILE]\n" ^
+    "       goose coverage --root DIR [--owners FILE] [--policy FILE] [--json]\n" ^
     "       goose COMMAND --policy FILE INPUT [--json]\n" ^
     "       goose diff BEFORE (AFTER|--root DIR [--owners FILE]) [--json]\n" ^
     "         (--policy FILE|--before-policy FILE --after-policy FILE)\n" ^
@@ -44,10 +45,10 @@ structure Main = struct
 
   fun require NONE = raise Usage | require (SOME x) = x
   fun readPolicy path = Policy.decode (load path)
-  fun observations cfg opt =
+  fun loadInputs report cfg opt =
     case (opt "--root",opt "--observations",opt "--owners") of
       (NONE,SOME path,NONE) => if List.exists (Option.isSome o opt) liveFlags then raise Usage
-        else Snapshot.read (require cfg) (load path)
+        else (Snapshot.read (require cfg) (load path),[])
     | (SOME root,NONE,external) =>
         let val mappings = Owners.merge (getOpt (Option.map Policy.owners cfg,Owners.empty),
                                      getOpt (Option.map (Owners.decode o load) external,Owners.empty))
@@ -57,12 +58,16 @@ structure Main = struct
             val rules = Profile.select (Option.map load (opt "--config")) profile
             val (mode,files) = Workspace.scan langs root mappings
             val contexts = case opt "--compile-commands" of NONE => Paths.empty | SOME path => if member langs "c" then Database.load root path else raise Usage
-            val doc = Collect.snapshot {owners=mappings,files=files,cfg=rules} langs mode profile contexts
+            fun finish inputs refs (doc:Snapshot.t) =
+              (doc,if report then Coverage.report langs inputs mode refs (#edges doc) else [])
+            val (doc,fields) = Collect.collect finish {owners=mappings,files=files,cfg=rules} langs mode profile contexts
             val () = Option.app (fn pol => List.app (fn {edge=(_,b,_),site,...} =>
               if Policy.known pol b then () else Core.reject "E113" site "unknown generated owner")
               (#edges doc)) cfg
-        in doc end
+        in (doc,fields) end
     | _ => raise Usage
+
+  fun observations cfg opt = #1 (loadInputs false cfg opt)
 
   fun count s =
     if CharVector.all Char.isDigit s then
@@ -128,13 +133,13 @@ structure Main = struct
         fun has key = Option.isSome (opt key)
         val json = has "--json"
         val policy = opt "--policy"
-        val () = if cmd = "collect" then
-                   (if json orelse not (has "--root") orelse
+        val () = if cmd = "collect" orelse cmd = "coverage" then
+                   (if (json andalso cmd="collect") orelse not (has "--root") orelse
                        not (has "--owners" orelse has "--policy") then raise Usage else ())
                  else if not (has "--policy") orelse (cmd = "validate" andalso has "--root")
                       then raise Usage else ()
         val cfg = Option.map readPolicy policy
-        val document = observations cfg opt
+        val (document,fields) = loadInputs (cmd="coverage") cfg opt
         val obs = #edges document
         fun pol () = require cfg
         fun analysis () = Analysis.build (pol ()) obs
@@ -150,6 +155,7 @@ structure Main = struct
           in (status,entries,summary ^ Int.toString (length obs) ^ " observations.\n") end
     in case (cmd,ids) of
          ("collect",[]) => (0,[],Snapshot.render document)
+       | ("coverage",[]) => query fields
        | ("check",[]) => check ()
        | ("validate",[]) => check ()
        | ("stats",[]) => query (Query.stats (analysis ()))
@@ -173,7 +179,7 @@ structure Main = struct
   fun run [] = (0,[],usage)
     | run ["--help"] = (0,[],usage)
     | run (cmd::args) =
-        if not (member ["diff","collect","validate","check","stats","inspect","impact","graph","explain"] cmd)
+        if not (member ["coverage","diff","collect","validate","check","stats","inspect","impact","graph","explain"] cmd)
         then raise Usage
         else if args = ["--help"] then (0,[],usage)
         else if cmd = "diff" then compare args else execute cmd args
@@ -191,7 +197,12 @@ structure Main = struct
         fun formatJson ("--format"::"json"::_) = true
           | formatJson (_::rest) = formatJson rest
           | formatJson [] = false
-        val () = if (member args "--json" orelse formatJson args) andalso (not analysis orelse status >= 2)
+        val () = if List.hd (args @ [""]) = "coverage" andalso summary <> usage then
+                   let val fields = Coverage.failure entries
+                   in if status=0 then print summary
+                      else if member args "--json" then print (Result.json "coverage" status fields)
+                      else TextIO.output (TextIO.stdErr,Result.human fields) end
+                 else if (member args "--json" orelse formatJson args) andalso (not analysis orelse status >= 2)
                  then print (Report.json status entries)
                  else (List.app (fn d => TextIO.output (TextIO.stdErr,Report.human d)) entries;
                        if status = 0 orelse analysis then print summary else ())

@@ -219,3 +219,22 @@ for input in saved live; do
     test "$status" = 2
     grep -q E152 "$base/err"
 done
+
+mkdir "$base/empty"
+set -- coverage --root "$base/empty" --owners "$base/owners"
+build/goose "$@" | grep -q 'uniqueFiles: 0'
+printf '#include "shared.h"\n' > "$base/empty/code.S"
+touch "$base/empty/shared.h"
+build/goose "$@" --json > "$base/report"
+grep -q '"uniqueFiles":2' "$base/report"
+grep -q '"asm":1,"c":2' "$base/report"
+grep -q '"resolvedEdges":1' "$base/report"
+echo 'open(path)' > "$base/empty/file.py"
+status=0
+build/goose "$@" --json > "$base/report" || status=$?
+test "$status" = 2
+grep -q '"complete":false,"unresolved":\[{"code":"E162"' "$base/report"
+status=0
+build/goose "$@" --collectors invalid --json > "$base/report" || status=$?
+test "$status" = 2
+grep -q E160 "$base/report"

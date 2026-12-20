@@ -34,6 +34,7 @@ collect.sml
 routes.sml
 analysis.sml
 export.sml
+coverage.sml
 query.sml
 diff.sml
 regression.sml
